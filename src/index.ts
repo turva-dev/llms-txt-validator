@@ -1759,8 +1759,10 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
       }
       if (hm.under[i] || sx.under[i]) continue;
       if (hm.h2[i]) { inSection = true; counted = false; seenH2 = true; itemOpen = false; continue; }
-      const h1 = /^ {0,3}#(?:[ \t]|$)/.test(l) || sx.text[i];
-      if (misplaced === -1 && i > firstIdx && (h1 || (!seenH2 && /^ {0,3}#{3,6}(?:[ \t]|$)/.test(l)))) misplaced = i;
+      // A line inside a raw HTML block is no heading for these checks either (h2Mask also holds the fenced lines,
+      // which were skipped above, so here it only adds the HTML block lines).
+      const h1 = !h2Mask[i] && (/^ {0,3}#(?:[ \t]|$)/.test(l) || sx.text[i]);
+      if (misplaced === -1 && i > firstIdx && (h1 || (!seenH2 && !h2Mask[i] && /^ {0,3}#{3,6}(?:[ \t]|$)/.test(l)))) misplaced = i;
       if (h1) { inSection = false; itemOpen = false; continue; }
       // A link on a line that continues an open list item counts as that item's link (Tek-560):
       // a marker alone on its line, a link on the next line, or a lazy continuation line. A blank

@@ -1,5 +1,20 @@
 # turva-llms-txt-validator changelog
 
+## 0.8.6 (2026-11-29)
+This release fixes one false warning of the sections check. It mirrors the same repair in the hosted validator.
+
+What passes or fails now:
+
+- A line that looks like a heading inside a raw HTML block no longer raises the warning "The heading at line N is out of place". A `# Inside` line or a `### Inside` line between `<div>` and `</div>`, or between `<?x` and `?>`, is part of the block and no heading, as the README already says. 0.8.5 warned about such a line because the sections check masked only fenced code and not the lines of a raw HTML block. The same lines outside a raw HTML block warn as before, and a heading-looking line in a fenced block stays no heading.
+
+Tests:
+
+- test/rawhtml-headings-2026-11-29.test.ts is new. It covers the H1 and H3 cases in a raw HTML block, the processing instruction block, the same lines outside a block and a fenced block.
+
+Documentation:
+
+- The README sentence on the `--json` error report now says that a network error adds `code` when the error carries one. The command line sets `code` only when a code is available.
+
 ## 0.8.5 (2026-11-28)
 This release changes one detail of the links check for a file that was cut at the read limit. It mirrors the same repair in the hosted validator.
 
