@@ -915,7 +915,8 @@ function collectLinkDefinitions(text: string, lineBlocks?: number[], defAt?: Set
 // nor break one (S3, LV-05). A target may be written in angle brackets and may carry a title in quotes, as CommonMark allows;
 // a plain target keeps balanced parentheses ("a_(b)") and an unbalanced one is no link (S3, WL-12); an empty target is a link
 // with an empty target (S3, LV-07). An image nested in the link text, such as "[a ![i](x)](y)", is link content and is skipped
-// whole, and the alt text of an image holds no link (S3, LV-08). Any other nested "[" still ends the scan, because CommonMark
+// whole, and the alt text of an image holds no link (S3, LV-08). The text of a link may hold balanced brackets and escaped ones, and it ends at the "]" that
+// closeOf paired with its "[", but a link whose text holds another link is no link, because CommonMark
 // does not allow a link inside a link. A label ends at the paragraph, which the block numbers of the reader say (S3, LV-06). A
 // full or collapsed reference link, "[text][label]" or "[text][]", resolves against collectLinkDefinitions; an unresolved label
 // is read as plain brackets, and so is a shortcut reference "[text]" after an inline attempt that did not parse (S3, LV-11). A
@@ -1035,14 +1036,7 @@ function collectLinks(text: string, defs?: Map<string, string>, lineBlocks?: num
     if (text[e] === ")") return { target: text.slice(k, e), end: e };
     return e < text.length ? afterTarget(text.slice(k, e), e) : null;
   };
-  // The text of a link label from j on, up to the "]" or "[" that ends it or the line break that ends the paragraph. A bracket
-  // inside a code span is code and neither closes nor opens. A backslash before a line break is a hard
-  // line break and escapes nothing, so the break still ends the paragraph it ends (CommonMark); the label scan and closeOf
-  // below used to step over it, and a link label then ran on into the next list item or heading.
-  const scanLabel = (j: number): number => {
-    while (j < text.length && (code[j] || (text[j] !== "]" && text[j] !== "[" && !blankAt(j)))) j += !code[j] && text[j] === "\\" && text[j + 1] !== "\n" ? 2 : 1;
-    return j;
-  };
+
   // A definition is decoded once, however many references use it: a long destination used by many labels would otherwise be
   // decoded again for each of them.
   const decoded = new Map<string, string>();
@@ -1110,28 +1104,18 @@ function collectLinks(text: string, defs?: Map<string, string>, lineBlocks?: num
     while (nextBreak !== -1 && nextBreak < i) { lineStart = nextBreak + 1; nextBreak = text.indexOf("\n", lineStart); }
     return i - lineStart <= 64 && DEF_HEAD.test(text.slice(lineStart, i));
   };
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] !== "[" || code[i] || isEscaped(text, i)) continue;
-    if (i > 0 && text[i - 1] === "!" && !isEscaped(text, i - 1)) {
-      const after = skipImage(i);
-      if (after !== null) i = after - 1;
-      continue;
-    }
-    let j = i + 1;
-    for (;;) {
-      j = scanLabel(j);
-      if (j >= text.length || text[j] !== "[") break;
-      if (code[j] || text[j - 1] !== "!" || isEscaped(text, j - 1)) break;
-      const after = skipImage(j);
-      if (after === null) break;
-      j = after;
-    }
-    if (j >= text.length) break;
-    if (text[j] === "\n") { i = j; continue; }
-    if (text[j] === "[") { i = j - 1; continue; }
+  // The brackets that closeOf paired and whose "]" has not been reached yet, innermost last. The text of a link may hold
+  // balanced brackets ("[rewrite Optional[T] to T](x)") and backslash-escaped ones, so a label ends at the "]" that closeOf
+  // paired with its "[", and the link is read there, once everything inside has been read. child records that another "[" opened
+  // inside, which keeps a shortcut or collapsed reference from taking a label with brackets in it. Links do not nest: when a
+  // link was found inside the text, the outer one is not a link and its "]" is plain text (CommonMark 0.31.2, section 6.3).
+  const pending: { open: number; close: number; outLen: number; child: boolean }[] = [];
+  // Reads what follows the "]" at j of the link text opened at i: an inline target, a full or collapsed reference, or a
+  // shortcut reference. Returns the index the scan resumes from, or j when no link starts at i.
+  const closeLink = (i: number, j: number, plain: boolean): number => {
     if (text[j + 1] === "(") {
       const t = readTarget(j + 2);
-      if (t) { out.push({ name: text.slice(i + 1, j), target: decodeDestination(t.target), at: i }); i = t.end; continue; }
+      if (t) { out.push({ name: text.slice(i + 1, j), target: decodeDestination(t.target), at: i }); return t.end; }
       // A target that does not parse leaves "[text]" to be read as a shortcut reference below (S3, LV-11).
     }
     if (text[j + 1] === "[") {
@@ -1139,15 +1123,16 @@ function collectLinks(text: string, defs?: Map<string, string>, lineBlocks?: num
       while (m < text.length && text[m] !== "]" && text[m] !== "\n") m += text[m] === "\\" ? 2 : 1;
       if (m < text.length && text[m] === "]") {
         const rawLabel = text.slice(j + 2, m);
-        const label = normalizeLinkLabel(rawLabel === "" ? text.slice(i + 1, j) : rawLabel);
-        const dest = label ? refs.get(label) : undefined;
-        if (dest !== undefined) {
-          out.push({ name: text.slice(i + 1, j), target: decodeRef(label, dest), at: i });
-          i = m;
-          continue;
+        if (rawLabel !== "" || plain) {
+          const label = normalizeLinkLabel(rawLabel === "" ? text.slice(i + 1, j) : rawLabel);
+          const dest = label ? refs.get(label) : undefined;
+          if (dest !== undefined) {
+            out.push({ name: text.slice(i + 1, j), target: decodeRef(label, dest), at: i });
+            return m;
+          }
         }
       }
-    } else {
+    } else if (plain) {
       // A shortcut reference, "[text]" alone with neither "(" nor "[" right after it, resolves
       // against a definition using the link text itself as the label (VN2, round 3 Tek-542).
       // Checked last, and only here, so it never overrides the full or collapsed reference
@@ -1157,11 +1142,28 @@ function collectLinks(text: string, defs?: Map<string, string>, lineBlocks?: num
       const dest = label ? refs.get(label) : undefined;
       if (dest !== undefined) {
         out.push({ name: text.slice(i + 1, j), target: decodeRef(label, dest), at: i });
-        i = j;
-        continue;
+        return j;
       }
     }
-    i = j;
+    return j;
+  };
+  for (let i = 0; i < text.length; i++) {
+    while (pending.length > 0 && pending[pending.length - 1]!.close < i) pending.pop();
+    if (pending.length > 0 && pending[pending.length - 1]!.close === i) {
+      const p = pending.pop()!;
+      // Nothing found inside the text: the outer bracket pair may be a link.
+      if (out.length === p.outLen) i = closeLink(p.open, i, !p.child);
+      continue;
+    }
+    if (text[i] !== "[" || code[i] || isEscaped(text, i)) continue;
+    if (pending.length > 0) pending[pending.length - 1]!.child = true;
+    if (i > 0 && text[i - 1] === "!" && !isEscaped(text, i - 1)) {
+      const after = skipImage(i);
+      if (after !== null) i = after - 1;
+      continue;
+    }
+    const c = closeOf()[i]!;
+    if (c >= 0) { pending.push({ open: i, close: c, outLen: out.length, child: false }); }
   }
   return out;
 }

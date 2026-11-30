@@ -1,5 +1,25 @@
 # turva-llms-txt-validator changelog
 
+## 0.9.1 (2026-11-30)
+This release fixes how a link text with brackets in it is read. It mirrors the same change in the hosted validator.
+
+What changes:
+
+- A link text may hold a balanced pair of brackets, as in `[rewrite Optional[T] to T](https://example.com/a.md)`. It may also hold a backslash-escaped bracket. Both are links now, as CommonMark 0.31.2 reads them in section 6.3. Before, the link was not counted and the line drew the warning that a list line looks like a link entry but is not a Markdown link. The same holds for a reference-style link, `[a [b] c][label]`, and for a relative link such as `[/[...locale]](/[...locale])`.
+- The link text ends at the closing bracket that matches its opening bracket. A bracket inside a code span does not count. An image inside the text is part of the text.
+- A link text that holds a complete link of its own is not a link, so only the inner link counts, and the line still draws the warning. A shortcut or collapsed reference still needs a label without brackets.
+- An opening bracket with no matching closing bracket is still not a link, and neither is a stray closing bracket. Those lines still draw the warning.
+- The scan stays linear. The matching closing bracket of every opening bracket is paired once for the whole file.
+
+Tests:
+
+- test/nested-brackets-2026-11-30.test.ts is new. It has twelve tests: the minimal case, two patterns from real llms.txt files, an escaped bracket, a bracket in a code span, an image in the text, a reference-style link, two no-nesting cases, two unbalanced negative controls and a linear-growth check. The expected results of the link tests were confirmed with micromark, a CommonMark reference implementation, on the same lines.
+- No existing test asserted the old behavior.
+
+Documentation:
+
+- The README paragraph on nested brackets in a link label describes the new reading.
+
 ## 0.9.0 (2026-11-30)
 This release makes the checks follow llms.txt v2.1. It mirrors the same change in the hosted validator.
 
