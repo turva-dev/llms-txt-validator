@@ -79,7 +79,7 @@ test("many references to one long definition target do not scan it once per refe
 
 test("the relative and hostless counts of the links check stay the same", () => {
   assert.match(byId(run(HEAD + "- [a](https://example.com/a)\n- [b](/b)\n- [c](https://)\n- [d](mailto:x@example.com)\n"), "links").detail, /^4 links, 1 relative and 2 that are not valid http or https URLs\./);
-  assert.match(byId(run(HEAD + "- [a][r]\n- [b][r]\n- [c][r]\n\n[r]: /rel\n"), "links").detail, /^3 links, 3 relative\./);
+  assert.match(byId(run(HEAD + "- [a][r]\n- [b][r]\n- [c][r]\n\n[r]: /rel\n"), "links").detail, /^3 links, 3 relative and 0 absolute\. The relative links resolve against the address/);
 });
 
 // ---- a backslash before a line break, and a heading inside a raw HTML block ----

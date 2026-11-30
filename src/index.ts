@@ -1734,9 +1734,9 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
   const h2Count = hm.h2.filter(Boolean).length;
   // A section counts when it carries a file list. An H2 followed by a paragraph satisfied
   // this check until 2026-08-29, and the format puts each section's links in a list.
-  // A heading between the title and the first H2, or a second H1 anywhere, is out of place,
-  // because the format has one H1 and allows only paragraphs and lists before the file lists.
-  // Both passed until 2026-09-27 (Tek-496). The first one is named in the detail.
+  // A second H1 anywhere is out of place, because the format has one H1. Since llms.txt v2.1
+  // (decision P1, 2026-11-30) an H3 or deeper heading in the top section, before the first H2, is allowed,
+  // so only an H1 is named. A second H1 passed until 2026-09-27 (Tek-496).
   let sectionsWithList = 0, misplaced = -1;
   {
     let inSection = false, counted = false, seenH2 = false, itemOpen = false, itemGap = false, itemEmpty = false, emptyOuter = false, afterFence = false;
@@ -1762,7 +1762,7 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
       // A line inside a raw HTML block is no heading for these checks either (h2Mask also holds the fenced lines,
       // which were skipped above, so here it only adds the HTML block lines).
       const h1 = !h2Mask[i] && (/^ {0,3}#(?:[ \t]|$)/.test(l) || sx.text[i]);
-      if (misplaced === -1 && i > firstIdx && (h1 || (!seenH2 && !h2Mask[i] && /^ {0,3}#{3,6}(?:[ \t]|$)/.test(l)))) misplaced = i;
+      if (misplaced === -1 && i > firstIdx && h1) misplaced = i;
       if (h1) { inSection = false; itemOpen = false; continue; }
       // A link on a line that continues an open list item counts as that item's link (Tek-560):
       // a marker alone on its line, a link on the next line, or a lazy continuation line. A blank
@@ -1817,7 +1817,7 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
   if (misplaced !== -1) {
     const s = checks[checks.length - 1]!;
     s.status = "warn";
-    s.detail += ". The heading at line " + (misplaced + 1) + " is out of place, because the format has one H1 and no other heading before the first H2";
+    s.detail += ". The heading at line " + (misplaced + 1) + " is out of place, because the format has one H1";
   }
   // Links are collected from the prose only, for the same reason the headings are: a link
   // shown inside a code fence is an example of a link, not one an agent can follow. Computed
@@ -1835,6 +1835,20 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
     return r;
   };
   const absolute = named.filter((m) => isAbs(m.target)).length;
+  // llms.txt v2.1 (decision P1, 2026-11-30): file lists may hold relative links next to an optional standalone
+  // "Base URL:" line in the top section, before the first H2. The first such line outside fences and raw HTML
+  // blocks counts. A value that is not an absolute http or https URL is a warn; relative links are no longer one.
+  let baseValue: string | null = null, baseLine = -1;
+  {
+    const firstH2 = hm.h2.findIndex(Boolean);
+    const stop = firstH2 === -1 ? lines.length : firstH2;
+    for (let i = 0; i < stop; i++) {
+      if (h2Mask[i]) continue;
+      const bm = /^ {0,3}Base URL:[ \t]*(.*?)[ \t]*$/.exec(lines[i]!);
+      if (bm) { baseValue = bm[1]!; baseLine = i + 1; break; }
+    }
+  }
+  const baseValid = baseValue !== null && isAbs(baseValue);
   if (links.length === 0) {
     add("links", "warn", "Markdown links an agent can follow", "no markdown links found");
   } else if (unnamed > 0) {
@@ -1852,7 +1866,18 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
     };
     const relativeCount = named.filter((m) => !hasScheme(m.target)).length;
     const hostless = named.length - absolute - relativeCount;
-    add("links", "warn", "Markdown links an agent can follow", named.length + " link" + (named.length === 1 ? "" : "s") + ", " + relativeCount + " relative" + (hostless > 0 ? " and " + hostless + " that are not valid http or https URLs" : "") + ". Absolute URLs travel better when the file is read out of context");
+    if (hostless > 0) {
+      add("links", "warn", "Markdown links an agent can follow", named.length + " link" + (named.length === 1 ? "" : "s") + ", " + relativeCount + " relative and " + hostless + " that are not valid http or https URLs. Absolute URLs travel better when the file is read out of context");
+    } else if (baseValid) {
+      add("links", "pass", "Markdown links an agent can follow", named.length + " link" + (named.length === 1 ? "" : "s") + ", " + relativeCount + " relative and " + absolute + " absolute. The relative links resolve against the Base URL line");
+    } else {
+      add("links", "pass", "Markdown links an agent can follow", named.length + " link" + (named.length === 1 ? "" : "s") + ", " + relativeCount + " relative and " + absolute + " absolute. The relative links resolve against the address the file was fetched from and break when the file is read from disk or a mirror. A Base URL line keeps them working");
+    }
+  }
+  if (baseValue !== null && !baseValid) {
+    const bl = checks[checks.length - 1]!;
+    bl.status = "warn";
+    bl.detail += ". The Base URL line at line " + baseLine + " is not an absolute http or https URL";
   }
   // A list line that looks like a link entry but is not one (Tek-730) turns the links check to a warn.
   const lookalikes = unparsedLinkEntries(lines, fenced, new Set(proseLinks.map((m) => m.at)), codeSpanMask(linkText, linkBlocks), defAt, htmlLine);

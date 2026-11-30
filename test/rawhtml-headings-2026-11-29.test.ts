@@ -31,9 +31,9 @@ test("0.8.6: control, the same lines outside a raw HTML block still warn", () =>
   const h1 = sections(wrap("# Inside"));
   assert.equal(h1.status, "warn");
   assert.match(h1.detail, /The heading at line 5 is out of place/);
+  // Since 0.9.0 (llms.txt v2.1) an H3 in the top section is allowed, so the same line outside a block passes.
   const h3 = sections(wrap("### Inside"));
-  assert.equal(h3.status, "warn");
-  assert.match(h3.detail, /The heading at line 5 is out of place/);
+  assert.equal(h3.status, "pass", h3.detail);
 });
 
 test("0.8.6: a heading line inside a fenced block stays no heading", () => {

@@ -53,13 +53,13 @@ test("missing H1 fails, missing summary warns", () => {
   assert.equal(summarizeChecks(checks), "not valid");
 });
 
-test("relative links warn with a count", () => {
+test("relative links pass with a count and a note (llms.txt v2.1)", () => {
   const text = "# T\n\n> s\n\n## L\n\n- [a](https://a.example/x)\n- [b](/relative)\n";
   const checks = validateLlmsTxt(good(text));
   const links = byId(checks, "links");
-  assert.equal(links.status, "warn");
-  assert.match(links.detail, /1 relative/);
-  assert.equal(summarizeChecks(checks), "valid with warnings");
+  assert.equal(links.status, "pass");
+  assert.match(links.detail, /1 relative and 1 absolute/);
+  assert.equal(summarizeChecks(checks), "valid");
 });
 
 test("large but not truncated warns on size", () => {

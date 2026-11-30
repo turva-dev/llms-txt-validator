@@ -35,8 +35,8 @@ test("V02: a backslash escape in the destination is unescaped before the absolut
   // A backslash before a letter is not an escape and stays in the destination.
   const plain = base.replace("https://example.com/guide", "https://example.com/gu" + BS + "ide");
   assert.equal(status(plain, "links"), "pass");
-  // A relative destination is still relative.
-  assert.equal(status(base.replace("https://example.com/guide", BS + "/guide"), "links"), "warn");
+  // A relative destination is still relative, and since 0.9.0 (llms.txt v2.1) that passes with a note.
+  assert.equal(status(base.replace("https://example.com/guide", BS + "/guide"), "links"), "pass");
 });
 
 test("V03: CR-only and CRLF line endings read like LF", () => {

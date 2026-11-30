@@ -48,10 +48,11 @@ test("links: one line ending may stand around the destination, a blank line may 
   assert.match(broken.find((c) => c.id === "links")!.detail, /^1 link, all absolute URLs/);
 });
 
-test("structure: a heading before the first H2 or a second H1 warns", () => {
-  const checks = validateLlmsTxt(good(base.replace("## Docs", "### Extra heading\n\n## Docs")));
+test("structure: a second H1 warns, an H3 before the first H2 passes since llms.txt v2.1", () => {
+  const checks = validateLlmsTxt(good(base.replace("## Docs", "# Extra heading\n\n## Docs")));
   assert.equal(status(checks, "sections"), "warn");
   assert.match(checks.find((c) => c.id === "sections")!.detail, /heading at line 5 is out of place/);
+  assert.equal(status(validateLlmsTxt(good(base.replace("## Docs", "### Extra heading\n\n## Docs"))), "sections"), "pass");
   assert.equal(status(validateLlmsTxt(good(base + "\n# Another\n")), "sections"), "warn");
   assert.equal(status(validateLlmsTxt(good(base + "\n### Sub\n\n- [B](https://example.com/b)\n")), "sections"), "pass");
 });

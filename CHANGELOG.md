@@ -1,5 +1,28 @@
 # turva-llms-txt-validator changelog
 
+## 0.9.0 (2026-11-30)
+This release makes the checks follow llms.txt v2.1. It mirrors the same change in the hosted validator.
+
+What passes or warns now:
+
+- A relative link in a file list no longer warns. The links check passes. With a standalone `Base URL:` line in the top section, before the first H2, whose value is an absolute HTTP or HTTPS URL, the detail reads "N links, R relative and A absolute. The relative links resolve against the Base URL line". Without that line the check still passes, and the detail adds that the relative links resolve against the address the file was fetched from and break when the file is read from disk or a mirror, and that a Base URL line keeps them working.
+- A `Base URL:` line whose value is not an absolute HTTP or HTTPS URL is a warning on the links check, and the detail names the line.
+- A link with a scheme that is not a valid HTTP or HTTPS URL still warns, with the same detail as before.
+- An H3 or deeper heading between the title and the first H2 no longer makes the sections check warn. A second H1 still does, and its detail now ends "because the format has one H1".
+- A section may open with a summary paragraph before its file list, and a section named Optional is read like any other. Neither needed a code change.
+
+Tests:
+
+- test/v21-2026-11-30.test.ts is new. Seven existing test files changed because they asserted the old warning. validate.test.ts changed for relative links, tek560.test.ts for an escaped relative destination, hardening.test.ts for the relative count wording, round3.test.ts for the exact wording of two rows, tek496.test.ts and rawhtml-headings-2026-11-29.test.ts for an H3 in the top section, and sol-s3.test.ts for fifteen relative-link expectations that moved from warn to pass.
+
+Documentation:
+
+- The README check table and a paragraph under it describe the v2.1 reading of relative links, the Base URL line and the top-section headings.
+
+Dependencies:
+
+- The lockfile moves @types/node, a development dependency, from 22.20.5 to 22.20.7. The published files do not change with it.
+
 ## 0.8.6 (2026-11-29)
 This release fixes one false warning of the sections check. It mirrors the same repair in the hosted validator.
 
