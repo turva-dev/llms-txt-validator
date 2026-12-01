@@ -130,6 +130,24 @@ test("K16: a real describedby target is still found", () => {
   assert.equal(findLinkRelations('<html><head><link rel="describedby" href="/llms.txt"></head></html>', "").describedby, "/llms.txt");
 });
 
+// K16 follow-up (0.9.3): the markdown alternate relation ignores a target that points nowhere in the same way.
+test("K16: an empty or fragment-only markdown alternate link element is no relation", () => {
+  for (const href of ["#top", "#", "", "&nbsp;"]) {
+    const found = findLinkRelations('<!doctype html><html><head><link rel="alternate" type="text/markdown" href="' + href + '"></head><body></body></html>', "");
+    assert.equal(found.markdown, null, JSON.stringify(href));
+  }
+});
+test("K16: an empty or fragment-only markdown alternate Link header is no relation", () => {
+  for (const target of ["#top", "#", "", String.fromCharCode(160)]) {
+    const found = findLinkRelations("", "<" + target + '>; rel="alternate"; type="text/markdown"');
+    assert.equal(found.markdown, null, JSON.stringify(target));
+  }
+});
+test("K16: a real markdown alternate target is still found in the link element and in the Link header", () => {
+  assert.equal(findLinkRelations('<html><head><link rel="alternate" type="text/markdown" href="/index.md"></head></html>', "").markdown, "/index.md");
+  assert.equal(findLinkRelations("", '</index.md>; rel="alternate"; type="text/markdown"').markdown, "/index.md");
+});
+
 // K17
 test("K17: a quote inside a leading code fence is no summary", () => {
   const s = check(checks("```\n> fenced quote\n```\n\n## Docs\n\n- [A](https://example.com/a.md)\n"), "summary");

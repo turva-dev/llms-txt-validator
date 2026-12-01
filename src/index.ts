@@ -2925,7 +2925,8 @@ function describesOtherResource(anchor: string | undefined, homeUrls: readonly s
 }
 // A relation target that points nowhere names no file: it is empty, holds only white space or characters a reader does not
 // see (a no-break space from "&nbsp;"), or is a bare fragment, which stays on the page that carries it (K16 of the
-// Antigravity review, 2026-12-01). Such a target is no relation. Mirrors worker.ts pointsNowhere().
+// Antigravity review, 2026-12-01). Such a target is no relation. It applies to both relations read here, describedby
+// and the alternate markdown link, in the link element and in the Link header. Mirrors worker.ts pointsNowhere().
 function pointsNowhere(href: string): boolean {
   const t = trimEnds(href, isUrlEdge);
   return t === "" || t[0] === "#";
@@ -2961,7 +2962,7 @@ export function findLinkRelations(html: string, linkHeader: string, readCut: boo
     // not a relation: both passed until 2026-08-29.
     const isMarkdown = trimChars(type.split(";")[0]!, HTTP_WHITESPACE) === "text/markdown";
     if (!found.describedby && href && !pointsNowhere(href) && rel.includes("describedby")) found.describedby = href;
-    if (!found.markdown && href && rel.includes("alternate") && isMarkdown) found.markdown = href;
+    if (!found.markdown && href && !pointsNowhere(href) && rel.includes("alternate") && isMarkdown) found.markdown = href;
   }
   for (const link of parseLinkHeader(linkHeader)) {
     if (describesOtherResource(link.params.anchor, homeUrls)) continue;
@@ -2970,7 +2971,7 @@ export function findLinkRelations(html: string, linkHeader: string, readCut: boo
     const type = trimChars(asciiLower(link.params.type || ""), HTTP_WHITESPACE);
     const isMarkdownHeader = trimChars(type.split(";")[0]!, HTTP_WHITESPACE) === "text/markdown";
     if (!found.describedby && href && !pointsNowhere(href) && rel.includes("describedby")) found.describedby = href;
-    if (!found.markdown && href && rel.includes("alternate") && isMarkdownHeader) found.markdown = href;
+    if (!found.markdown && href && !pointsNowhere(href) && rel.includes("alternate") && isMarkdownHeader) found.markdown = href;
   }
   // A head longer than the cap was read in part, so a relation missing from that part is
   // reported as missing from the part read, not from the page (Tek-496).

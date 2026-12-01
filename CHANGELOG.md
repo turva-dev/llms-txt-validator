@@ -1,5 +1,14 @@
 # turva-llms-txt-validator changelog
 
+## 0.9.3 (2026-12-01)
+This release applies the 0.9.2 rule for an empty or fragment-only `describedby` target to the other v2 link relation as well. The hosted validator gets the same change.
+
+What changes:
+
+- The v2 Markdown alternate check no longer passes for a `rel="alternate"` link with media type `text/markdown` whose target is empty, holds only white space or invisible characters, or is a bare fragment such as `#top` or `#`. This holds for the link element in the head and for the HTTP `Link` header.
+
+This moves the set of files that pass only in the informational v2 Markdown alternate check: a home page whose only Markdown alternate target points nowhere now reads `info` instead of `pass`. The v2 checks stay informative and move no summary and no exit code.
+
 ## 0.9.2 (2026-12-01)
 This release fixes reading and reporting faults that an outside review found. The hosted validator gets the same reading changes. The `--json` target masking and the cleaned `validateHost` error text are in the package only, because the hosted tool reports neither.
 
