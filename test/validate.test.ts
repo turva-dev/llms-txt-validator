@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validateLlmsTxt, summarizeChecks, normalizeHostInput, isValidPublicHost, fetchLlmsTxt, findLinkRelations, validateV2Discovery, validateHost, cut, maskLocation, stripBidi, enteredPath } from "../src/index.js";
 import type { FetchedLlmsTxt, FetchRedirect, LlmsCheck } from "../src/index.js";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { assertLinear } from "./growth.js";
 

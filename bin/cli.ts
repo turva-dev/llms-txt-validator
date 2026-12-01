@@ -7,7 +7,7 @@
 // curl -H "Accept: application/json" "https://turva.dev/llms-txt-validator?url=example.com"
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { validateHost, stripControls, maskLocation } from "../src/index.js";
+import { validateHost, stripControls, maskTypedTarget } from "../src/index.js";
 import type { CheckStatus } from "../src/index.js";
 
 // The shape of what a catch block may hold. Node errors carry a message, an errno-style code and,
@@ -98,7 +98,7 @@ try {
   // a password or a query value typed into the command line is never echoed back.
   const code = (err && (err as Caught).cause && (err as Caught).cause!.code) || (err && (err as Caught).code);
   if (json) {
-    const report: { error: string; target: string; code?: string } = { error: message, target: stripControls(maskLocation(targets[0]!)) };
+    const report: { error: string; target: string; code?: string } = { error: message, target: maskTypedTarget(targets[0]!) };
     if (code) report.code = stripControls(String(code));
     console.log(JSON.stringify(report, null, 2));
   } else console.error("error: " + message);

@@ -18,7 +18,6 @@ const IDEO = String.fromCodePoint(0x3000);
 const SHARP = String.fromCodePoint(0x1e9e);
 const H = "# Project\n> Summary\n\n## Docs\n";
 const G = "- [Guide](https://example.com/a)\n";
-const NOLINKS = "no markdown links found";
 
 type Res = { h1: string; sum: string; sec: string; lnk: string; html: string; lnkDetail: string; secDetail: string; sumDetail: string };
 async function res(text: string): Promise<Res> {

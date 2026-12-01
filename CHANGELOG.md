@@ -1,5 +1,23 @@
 # turva-llms-txt-validator changelog
 
+## 0.9.2 (2026-12-01)
+This release fixes reading and reporting faults that an outside review found. The hosted validator gets the same reading changes. The `--json` target masking and the cleaned `validateHost` error text are in the package only, because the hosted tool reports neither.
+
+What changes:
+
+- A Location header whose bytes are UTF-8 text is read as UTF-8 when the validator follows it. The bytes of `/caf` followed by C3 A9 are requested as `/caf%C3%A9`, not as the double-encoded `/caf%C3%83%C2%A9`, and the address the redirect reached is shown. Pages whose Location is written as raw UTF-8 can now pass the first check.
+- A closing or opening bracket inside the title or the address of an image in a link text no longer breaks the outer link, as in `[Guide ![icon](https://example.com/i.png "fig ]1")](https://example.com/guide)`.
+- A link address in angle brackets, as in `[Guide](<guide (1).md>)` or `[Guide](<api>)`, is no longer read as an HTML tag, so the no-html check does not warn about it.
+- A reference definition whose title stands alone on the next line no longer hides the definition after it, so a list line that uses it is a link and does not draw the look-alike warning.
+- A file that opens with a code fence or a raw HTML block, such as an HTML comment, no longer gets a passing summary check from a quote written inside that block.
+- The v2 `describedby` check no longer passes for a target that is empty, holds only white space or invisible characters, or is a bare fragment such as `#top`.
+- The error of `validateHost` for an address it refuses carries no control, bidirectional or invisible character. The text after a typed `@` names the parsed host only when that host is the whole text after the last `@`, so `//admin?@admin.example.com` no longer names `admin`.
+- With `--json`, the `target` of an error report shows `/***` for an address that starts with a single slash and still holds an `@`, such as `/user:secret@example.com`, because the text is the argument you typed.
+- A read cancel that throws after the size cap no longer turns the result into a network error. The truncated result is returned.
+- The README now names U+2800 and U+FFFD among the characters removed at the edge of an address, and SECURITY.md describes the 8 second budget as shared across a redirect chain.
+
+These changes move the set of files that pass: files that drew a warning for the cases above now pass, and files whose first line opens a fence or a raw HTML block no longer pass the summary check on a quote inside that block. The v2 checks stay informative and move no summary and no exit code. The host guard is unchanged and now has a test for the eleven internal-use endings, `home.arpa` and a trailing-dot `localhost`.
+
 ## 0.9.1 (2026-11-30)
 This release fixes how a link text with brackets in it is read. It mirrors the same change in the hosted validator.
 

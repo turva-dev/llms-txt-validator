@@ -445,7 +445,43 @@ export function enteredPath(raw: unknown): string {
 function typedHostEcho(raw: string): string {
   const host = normalizeHostInput(raw) || "";
   const at = raw.lastIndexOf("@");
-  return host && (at < 0 || raw.slice(at + 1).toLowerCase().startsWith(host)) ? host : "";
+  // The text after the last @ has to be the parsed host in full: the host is followed by the end of the text, a port, a path,
+  // a query, a fragment or a backslash, once with one trailing dot in between. A bare prefix match named the user name of
+  // "//admin?@admin.example.com" as "admin" (K12 of the Antigravity review, 2026-12-01). Mirrors worker.ts echoHostEnds().
+  return host && (at < 0 || echoHostEnds(raw.slice(at + 1).toLowerCase(), host)) ? host : "";
+}
+function echoHostEnds(rest: string, host: string): boolean {
+  if (!rest.startsWith(host)) return false;
+  let next = rest.slice(host.length);
+  if (next.startsWith(".")) next = next.slice(1);
+  return next === "" || /^[:\/?#\\]/.test(next);
+}
+// A Location value reaches this code as one code unit per byte. When those bytes are valid UTF-8 text with at least one
+// non-ASCII byte, the address is read from the text, as a browser does and as markdown-parity-check has done since 0.2.43:
+// "/caf" + the bytes C3 A9 resolves to /caf%C3%A9 and not to the double-encoded /caf%C3%83%C2%A9 (K13 of the Antigravity
+// review, 2026-12-01). Any other value is returned as it arrived. Mirrors worker.ts locationAsUtf8().
+function locationAsUtf8(raw: string): string {
+  let high = false;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw.charCodeAt(i);
+    if (c > 0xff) return raw;
+    if (c > 0x7f) high = true;
+  }
+  if (!high) return raw;
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(raw, (ch) => ch.charCodeAt(0)));
+  } catch {
+    return raw;
+  }
+}
+// The address a --json error report names as its target (K11 of the Antigravity review, 2026-12-01). It is the address
+// typed on the command line, masked like every address the tool prints. A relative reference that still holds an "@" after
+// masking, such as "/user:secret@host", is shown as "/***": maskLocation keeps it as a path for a Location header
+// (decision Tek-898), but here the text is the user's own argument and may be user information. Every other form keeps
+// the masked text maskLocation gives.
+export function maskTypedTarget(raw: string): string {
+  const shown = stripInvisible(stripControls(stripBidi(maskLocation(raw))));
+  return shown.includes("@") && /^\/(?!\/)/.test(shown) ? "/***" : shown;
 }
 
 export function isValidPublicHost(host: string | null | undefined): boolean {
@@ -538,10 +574,11 @@ export async function fetchLlmsTxt(host: string, opts: FetchOptions = {}): Promi
       try { await res.body?.cancel(); } catch { /* the verdict below is the answer */ }
       const loc = res.headers.get("location") || "";
       const shown = headerText(loc);
+      const locUrl = locationAsUtf8(loc);
       if (!loc) return { redirect: true, reason: "no-location", status: res.status, location: "" };
       if (hop >= 4) return { redirect: true, reason: "too-many", status: res.status, location: cut(maskLocation(shown, hidden ? undefined : url), 120) };
       let next: URL;
-      try { next = new URL(loc, url); } catch { return { redirect: true, reason: "bad-location", status: res.status, location: cut(maskLocation(shown, hidden ? undefined : url), 120) }; }
+      try { next = new URL(locUrl, url); } catch { return { redirect: true, reason: "bad-location", status: res.status, location: cut(maskLocation(shown, hidden ? undefined : url), 120) }; }
       const parsedHref = next.href;
       // LV-22 (round S3, Tek-546): one trailing dot names the same host, as it does in the typed
       // address (normalizeHostInput), so a redirect to https://example.com./ is a same-site redirect.
@@ -562,7 +599,7 @@ export async function fetchLlmsTxt(host: string, opts: FetchOptions = {}): Promi
       // and the query replaced, at the same depth, and when both give the same address the path and the query of the
       // marked address did not reach it. Bases one segment deep let ".." and "../x" clear the mark while the hidden
       // segments stayed (F1 of the seventh check, 2026-11-22).
-      const inheritsBase = (() => { const u0 = new URL(url); let n = 0; const alt = u0.origin + u0.pathname.replace(/[^\/]+/g, () => "zz9q" + n++) + (u0.search ? "?zz9q" : ""); try { return new URL(loc, url).href !== new URL(loc, alt).href; } catch { return true; } })();
+      const inheritsBase = (() => { const u0 = new URL(url); let n = 0; const alt = u0.origin + u0.pathname.replace(/[^\/]+/g, () => "zz9q" + n++) + (u0.search ? "?zz9q" : ""); try { return new URL(locUrl, url).href !== new URL(locUrl, alt).href; } catch { return true; } })();
       hidden = maskLocation(shown, url) !== maskLocation(parsedHref) || maskLocation(next.href, undefined, shown) !== maskLocation(next.href) || (hidden && inheritsBase);
       if (!redirectedFrom) redirectedFrom = url;
       url = next.href;
@@ -580,7 +617,8 @@ export async function fetchLlmsTxt(host: string, opts: FetchOptions = {}): Promi
           truncated = true;
           chunks.push(value.slice(0, value.length - (bytes - cap)));
           bytes = cap;
-          await reader.cancel();
+          // A cancel that throws must not turn a read that already hit the cap into a network error (K45 of the Antigravity review).
+          try { await reader.cancel(); } catch { /* the cap is the answer */ }
           break;
         }
         chunks.push(value);
@@ -874,7 +912,7 @@ function collectLinkDefinitions(text: string, lineBlocks?: number[], defAt?: Set
   const code = codeSpanMask(text, lineBlocks);
   const starts: number[] = [];
   { let offset = 0; for (const l of lines) { starts.push(offset); offset += l.length + 1; } }
-  let prevDef = false, prevQuote = 0, prevInner = "";
+  let prevDef = false, prevQuote = 0, prevInner = "", titleLine = -1;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
     const qm = quoteMarkers(line);
@@ -887,6 +925,9 @@ function collectLinkDefinitions(text: string, lineBlocks?: number[], defAt?: Set
     prevDef = false;
     prevQuote = qm.quote;
     prevInner = inner;
+    // The title of the definition above, written alone on this line, belongs to that definition, so the line after it still
+    // opens a definition (K18a of the Antigravity review, 2026-12-01).
+    if (i === titleLine) { prevDef = true; continue; }
     let opens: boolean;
     if (i === 0 || wasDef || qm.quote > before) opens = true;
     else if (qm.quote === 0 && before === 0) opens = blocks[i] !== blocks[i - 1];
@@ -902,6 +943,11 @@ function collectLinkDefinitions(text: string, lineBlocks?: number[], defAt?: Set
     const label = normalizeLinkLabel(m[1]!);
     if (!label) continue;
     prevDef = true;
+    if (!m[3] && i + 1 < lines.length) {
+      const nextLine = lines[i + 1]!;
+      const nextMarks = quoteMarkers(nextLine);
+      if (/^[ \t]*(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\))[ \t]*$/.test(nextLine.slice(nextMarks.at)) && nextMarks.quote === qm.quote) titleLine = i + 1;
+    }
     if (defAt) defAt.add(bracketAt);
     if (defs.has(label)) continue;
     defs.set(label, dest);
@@ -1058,7 +1104,19 @@ function collectLinks(text: string, defs?: Map<string, string>, lineBlocks?: num
       const c = text[k];
       if (c === "\\" && text[k + 1] !== "\n") k++;
       else if (c === "[") stack.push(k);
-      else if (c === "]") { const o = stack.pop(); if (o !== undefined) pairs[o] = k; }
+      else if (c === "]") {
+        const o = stack.pop();
+        if (o !== undefined) {
+          pairs[o] = k;
+          // The destination and the title of an inline link or image are no bracket text: a "]" in "![i](x.png "fig ]1")" or a
+          // "[" in "(x.png?x=[1)" would otherwise close or open a pair of the outer link text (K14 of the Antigravity review,
+          // 2026-12-01). A target that does not parse is left as it is.
+          if (text[k + 1] === "(") {
+            const t = readTarget(k + 2);
+            if (t) k = t.end;
+          }
+        }
+      }
       else if (c === "\n" && blankAt(k)) stack.length = 0;
     }
     closers = pairs;
@@ -1483,6 +1541,15 @@ function blankCodeForHtml(prose: string, lineBlocks?: number[]): string {
     const c = prose[i]!;
     out.push(c !== "\n" && (mask[i] === 1 || ((c === "<" || c === ">") && isEscaped(prose, i))) ? " " : c);
   }
+  // A link destination in angle brackets, "[Guide](<guide (1).md>)" or "[Guide](<api>)", is no HTML tag, and the README
+  // recommends the form (K15 of the Antigravity review, 2026-12-01). Only a destination that is followed by the end of
+  // the link, ")" or a title, is blanked, so "](<b>bold</b>" stays a tag.
+  const angleDestination = /\]\([ \t]*(<[^<>\n]*>)(?=[ \t]*(?:\)|["'(]))/g;
+  for (let m = angleDestination.exec(prose); m; m = angleDestination.exec(prose)) {
+    if (mask[m.index] === 1 || isEscaped(prose, m.index)) continue;
+    const s = m.index + m[0].length - m[1]!.length;
+    for (let k = s; k < s + m[1]!.length; k++) out[k] = " ";
+  }
   return out.join("");
 }
 
@@ -1645,7 +1712,14 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
   } else {
     add("h1-title", "fail", "Starts with an H1 title", "the first non-empty line should be a markdown H1 (# Site name, or one line of text underlined with =)");
   }
-  const afterIdx = lines.findIndex((l, i) => i > h1End && !isMdBlank(l));
+  let afterIdx = lines.findIndex((l, i) => i > h1End && !isMdBlank(l));
+  // A file whose first line opens a code fence or a raw HTML block has no title, and what stands inside that block is no
+  // summary: the lines of the block are skipped (K17 of the Antigravity review, 2026-12-01).
+  if (firstIdx !== -1 && title === null && !setext) {
+    const startBlocks = readBlocks(lines);
+    const startHtml = htmlBlockLines(lines, startBlocks);
+    if (startBlocks[h1End]! < 0 || startHtml[h1End]) afterIdx = lines.findIndex((l, i) => i > h1End && !isMdBlank(l) && startBlocks[i]! >= 0 && !startHtml[i]);
+  }
   const afterH1 = afterIdx === -1 ? "" : lines[afterIdx]!;
   // Read the same way as the H1 check and the "late" blockquote search below: at most three
   // leading spaces, per CommonMark. A trim-first prefix test used to erase the difference, so
@@ -2849,6 +2923,13 @@ function describesOtherResource(anchor: string | undefined, homeUrls: readonly s
   try { resolved = new URL(anchor, homeUrls[0]).href; } catch { return true; }
   return !homeUrls.some((h) => { try { return new URL(h).href === resolved; } catch { return false; } });
 }
+// A relation target that points nowhere names no file: it is empty, holds only white space or characters a reader does not
+// see (a no-break space from "&nbsp;"), or is a bare fragment, which stays on the page that carries it (K16 of the
+// Antigravity review, 2026-12-01). Such a target is no relation. Mirrors worker.ts pointsNowhere().
+function pointsNowhere(href: string): boolean {
+  const t = trimEnds(href, isUrlEdge);
+  return t === "" || t[0] === "#";
+}
 export function findLinkRelations(html: string, linkHeader: string, readCut: boolean = false, homeUrls: readonly string[] = []): LinkRelations {
   const found: LinkRelations = { describedby: null, markdown: null };
   // Only the head, and only what a parser would put there: a commented-out link element,
@@ -2879,7 +2960,7 @@ export function findLinkRelations(html: string, linkHeader: string, readCut: boo
     // text/markdown, not anything that starts with it, and a relation without a target is
     // not a relation: both passed until 2026-08-29.
     const isMarkdown = trimChars(type.split(";")[0]!, HTTP_WHITESPACE) === "text/markdown";
-    if (!found.describedby && href && rel.includes("describedby")) found.describedby = href;
+    if (!found.describedby && href && !pointsNowhere(href) && rel.includes("describedby")) found.describedby = href;
     if (!found.markdown && href && rel.includes("alternate") && isMarkdown) found.markdown = href;
   }
   for (const link of parseLinkHeader(linkHeader)) {
@@ -2888,7 +2969,7 @@ export function findLinkRelations(html: string, linkHeader: string, readCut: boo
     const rel = trimChars(asciiLower(link.params.rel || ""), HTTP_WHITESPACE).split(/[\t\n\r ]+/);
     const type = trimChars(asciiLower(link.params.type || ""), HTTP_WHITESPACE);
     const isMarkdownHeader = trimChars(type.split(";")[0]!, HTTP_WHITESPACE) === "text/markdown";
-    if (!found.describedby && href && rel.includes("describedby")) found.describedby = href;
+    if (!found.describedby && href && !pointsNowhere(href) && rel.includes("describedby")) found.describedby = href;
     if (!found.markdown && href && rel.includes("alternate") && isMarkdownHeader) found.markdown = href;
   }
   // A head longer than the cap was read in part, so a relation missing from that part is
@@ -2939,7 +3020,9 @@ export async function validateHost(input: unknown, opts: ValidateHostOptions = {
     // its first 120 characters into stderr and the --json error (Tek-496). Such an entry is
     // named by the host the parser reads from it, or not at all, as the hosted form does.
     const raw = String(input ?? "");
-    const shown = /[@?#]/.test(raw) ? typedHostEcho(raw) : stripControls(cut(raw, 120));
+    // The text of the error leaves without control, bidirectional or invisible characters, as the text quoted from a file
+    // does (K20 of the Antigravity review, 2026-12-01).
+    const shown = /[@?#]/.test(raw) ? typedHostEcho(raw) : stripInvisible(stripControls(stripBidi(cut(raw, 120))));
     throw new Error(shown ? "not a public domain name: " + shown : "not a public domain name");
   }
   // opts comes from the caller, and path and accept exist for this function's own

@@ -25,8 +25,9 @@ workflow, so the provenance attestation binds the tarball to that build.
 
 Two documents per run, the target site's /llms.txt and its home page (/),
 both over https. The target has to be a public domain name, redirects are
-followed only to the same host or its www/apex twin, each fetch times out
-after 8 seconds and the read is capped at 256 KiB (262,144 bytes). Nothing is stored.
+followed only to the same host or its www/apex twin, each document gets a time
+budget of 8 seconds shared across its redirect chain, and the read is capped at 256 KiB
+(262,144 bytes). Nothing is stored.
 README.md documents the rules in full, including what the host check does
 and does not cover.
 
