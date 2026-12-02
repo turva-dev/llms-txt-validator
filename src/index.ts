@@ -478,9 +478,11 @@ function locationAsUtf8(raw: string): string {
 // typed on the command line, masked like every address the tool prints. A relative reference that still holds an "@" after
 // masking, such as "/user:secret@host", is shown as "/***": maskLocation keeps it as a path for a Location header
 // (decision Tek-898), but here the text is the user's own argument and may be user information. Every other form keeps
-// the masked text maskLocation gives.
+// the masked text maskLocation gives. The invisible, control and bidi characters are removed before the masking as well
+// as after it (V7 of the Antigravity run, 2026-12-02): an invisible character between the slashes of "//user:secret@host"
+// made maskLocation read the text as a path and show the password.
 export function maskTypedTarget(raw: string): string {
-  const shown = stripInvisible(stripControls(stripBidi(maskLocation(raw))));
+  const shown = stripInvisible(stripControls(stripBidi(maskLocation(stripInvisible(stripControls(stripBidi(raw)))))));
   return shown.includes("@") && /^\/(?!\/)/.test(shown) ? "/***" : shown;
 }
 
@@ -1642,6 +1644,61 @@ function redirectFailDetail(f: FetchRedirect): string {
   return "got a " + f.status + " redirect without a usable Location header";
 }
 
+// The value of a "Base URL:" line, or null when the line is none (K1 of the Antigravity run, 2026-12-02). It replaces the
+// regex /^ {0,3}Base URL:[ \t]*(.*?)[ \t]*$/, whose lazy group and trailing run were tried again from every position
+// inside a long run of spaces and tabs, so its time grew with the square of the run. This reads the same text with index
+// loops: up to three spaces, the literal, then the rest without the spaces and tabs at both ends. As the dot of the regex
+// did, it matches no line that holds a line terminator after the prefix. Mirrors worker.ts baseUrlValue().
+function baseUrlValue(line: string): string | null {
+  let i = 0;
+  while (i < 4 && line.charCodeAt(i) === 0x20) i++;
+  if (i > 3 || !line.startsWith("Base URL:", i)) return null;
+  let a = i + 9, b = line.length;
+  for (let j = a; j < b; j++) {
+    const c = line.charCodeAt(j);
+    if (c === 0x0a || c === 0x0d || c === 0x2028 || c === 0x2029) return null;
+  }
+  while (a < b && (line.charCodeAt(a) === 0x20 || line.charCodeAt(a) === 0x09)) a++;
+  while (b > a && (line.charCodeAt(b - 1) === 0x20 || line.charCodeAt(b - 1) === 0x09)) b--;
+  return line.slice(a, b);
+}
+// The no-html tag test in linear time (K2 of the Antigravity run, 2026-12-02). It replaces one regex that started again at
+// every "<a" and read each quoted attribute value to its end, so a text of many "<a" starts with quoted values took time
+// with the square of its length. The tag grammar is the same: after the tag name the reader stands at a boundary, where it
+// either meets the end of the tag or takes one attribute (white space, a name that holds a letter, a digit or an underscore,
+// then an optional value). Every step is decided by the text at the boundary alone, so a boundary that led to no tag is
+// remembered and no later start reads it again. A closing tag and a comment start have a regex of their own. The
+// differential test against the old regex is in the tests of both repositories. Mirrors worker.ts hasHtmlMarkup().
+const HTML_TAG_OPEN = /<[a-zA-Z][a-zA-Z0-9-]*/gu;
+const HTML_TAG_END = /\s*\/?>/uy;
+const HTML_TAG_ATTR = /\s+[^\s"'<>\/=\p{L}\p{N}_]*[\p{L}\p{N}_][^\s"'<>\/=]*/uy;
+const HTML_TAG_VALUE = /\s*=\s*(?:"[^"]*"|'[^']*'|(?!["'])[^\s<>]+)/uy;
+const HTML_CLOSE_OR_COMMENT = /<\/[a-zA-Z][a-zA-Z0-9-]*\s*>|<!--/u;
+function hasHtmlMarkup(text: string): boolean {
+  if (HTML_CLOSE_OR_COMMENT.test(text)) return true;
+  let failed: Uint8Array | null = null;
+  HTML_TAG_OPEN.lastIndex = 0;
+  for (let m = HTML_TAG_OPEN.exec(text); m !== null; m = HTML_TAG_OPEN.exec(text)) {
+    if (failed === null) failed = new Uint8Array(text.length + 1);
+    const path: number[] = [];
+    let p = m.index + m[0].length;
+    while (!failed[p]) {
+      HTML_TAG_END.lastIndex = p;
+      if (HTML_TAG_END.test(text)) return true;
+      path.push(p);
+      HTML_TAG_ATTR.lastIndex = p;
+      const attr = HTML_TAG_ATTR.exec(text);
+      if (attr === null) break;
+      p += attr[0].length;
+      HTML_TAG_VALUE.lastIndex = p;
+      const value = HTML_TAG_VALUE.exec(text);
+      if (value !== null) p += value[0].length;
+    }
+    for (const x of path) failed[x] = 1;
+  }
+  return false;
+}
+
 export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
   const checks: LlmsCheck[] = [];
   const add = (id: string, status: CheckStatus, label: string, detail: string) => checks.push({ id, status, label, detail });
@@ -1684,7 +1741,7 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
   if (mediaType === "text/plain" || mediaType === "text/markdown") {
     add("content-type", "pass", "Response is plain text", mediaType);
   } else {
-    add("content-type", "warn", "Response is plain text", "content-type is " + (ct.split(";")[0] || "missing") + ", text/plain or text/markdown is the convention");
+    add("content-type", "warn", "Response is plain text", "content-type is " + cut(ct.split(";")[0] || "missing", 120) + ", text/plain or text/markdown is the convention");
   }
   const lines = text.split("\n");
   const firstIdx = lines.findIndex((l) => !isMdBlank(l));
@@ -1920,8 +1977,8 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
     const stop = firstH2 === -1 ? lines.length : firstH2;
     for (let i = 0; i < stop; i++) {
       if (h2Mask[i]) continue;
-      const bm = /^ {0,3}Base URL:[ \t]*(.*?)[ \t]*$/.exec(lines[i]!);
-      if (bm) { baseValue = bm[1]!; baseLine = i + 1; break; }
+      const bv = baseUrlValue(lines[i]!);
+      if (bv !== null) { baseValue = bv; baseLine = i + 1; break; }
     }
   }
   const baseValid = baseValue !== null && isAbs(baseValue);
@@ -1986,7 +2043,7 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
   // '<div class="x"', has no closing ">" and does not warn. Code is blanked first (Tek-730): a tag-like
   // string inside an inline code span, a fenced block or after a backslash is not markup.
   const htmlScan = blankCodeForHtml(proseText, lineBlocks);
-  if (/<[a-zA-Z][a-zA-Z0-9-]*(?:\s+[^\s"'<>\/=\p{L}\p{N}_]*[\p{L}\p{N}_][^\s"'<>\/=]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|(?!["'])[^\s<>]+))?)*\s*\/?>|<\/[a-zA-Z][a-zA-Z0-9-]*\s*>|<!--/u.test(htmlScan)) {
+  if (hasHtmlMarkup(htmlScan)) {
     add("no-html", "warn", "No HTML markup in the file", "HTML tags found. llms.txt should be plain markdown");
   } else {
     add("no-html", "pass", "No HTML markup in the file", "plain markdown");
@@ -2966,7 +3023,10 @@ export function findLinkRelations(html: string, linkHeader: string, readCut: boo
   }
   for (const link of parseLinkHeader(linkHeader)) {
     if (describesOtherResource(link.params.anchor, homeUrls)) continue;
-    const href = link.href;
+    // The header value is a ByteString, one code unit per byte, so a target that begins with an invisible character written
+    // as UTF-8 bytes would pass the invisible-character trim of maskLocation and pointsNowhere undecoded (K3a of the
+    // Antigravity run, 2026-12-02). It is read as UTF-8 text first, as a Location value is. Mirrors worker.ts.
+    const href = headerText(link.href);
     const rel = trimChars(asciiLower(link.params.rel || ""), HTTP_WHITESPACE).split(/[\t\n\r ]+/);
     const type = trimChars(asciiLower(link.params.type || ""), HTTP_WHITESPACE);
     const isMarkdownHeader = trimChars(type.split(";")[0]!, HTTP_WHITESPACE) === "text/markdown";

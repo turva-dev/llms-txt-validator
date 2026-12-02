@@ -1,5 +1,18 @@
 # turva-llms-txt-validator changelog
 
+## 0.9.4 (2026-12-02)
+This release fixes two quadratic-time scans, two places where an invisible character hid a link target from the masking, and one echo of text from the checked site. The hosted validator gets the same changes, except the `--json` target masking, which is in the package only.
+
+What changes:
+
+- A `Base URL:` line with a long run of spaces and tabs is read in linear time. A 256 KiB line took seconds before. The value read from the line is the same as before.
+- The no-HTML check reads text with many tag starts and quoted attribute values in linear time. The verdicts are the same as before: the old and the new check were compared on several million generated and fixed inputs, and none differed.
+- A `Link` header target that starts with an invisible or space character written as UTF-8 bytes, such as U+200B or U+3000, is read as text before it is masked and before it is tested for pointing nowhere. A user name, a password or a query value after such a prefix no longer reaches the report, and a target made only of invisible characters, or an invisible character followed by a bare fragment, no longer counts as a relation.
+- `maskTypedTarget`, which names the address of a `--json` error report, removes invisible, control and bidirectional characters before it masks the address as well as after. An invisible character between the slashes of `//user:secret@host` no longer lets the password through.
+- The detail of the content-type check holds at most 120 characters of the media type the server sent.
+
+This moves the set of files that pass only in the informational v2 discoverability checks: a home page whose `Link` header target is made only of invisible or space characters, or of such a character and a bare fragment, now reads `info` instead of `pass`. The same holds for a target made only of bytes that are not valid UTF-8, which are read as U+FFFD and trimmed as edge characters, the way a `Location` value already was. A target in valid non-ASCII UTF-8 now shows its own characters in the detail line instead of their Latin-1 reading. The v2 checks stay informative and move no summary and no exit code.
+
 ## 0.9.3 (2026-12-01)
 This release applies the 0.9.2 rule for an empty or fragment-only `describedby` target to the other v2 link relation as well. The hosted validator gets the same change.
 
