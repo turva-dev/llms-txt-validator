@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validateLlmsTxt, findLinkRelations, validateV2Discovery, maskTypedTarget } from "../src/index.js";
 import type { LlmsCheck } from "../src/index.js";
+import { assertLinear } from "./growth.js";
 
 // Regression tests for 0.9.4 (2026-12-02), the Antigravity security audit (Tek-944): K1 (the Base URL line in linear
 // time), K2 (the no-html scan in linear time), K3a and D1 (a Link header target that begins with an invisible character
@@ -17,15 +18,7 @@ const BEL = String.fromCharCode(7);
 const checks = (text: string, contentType = "text/plain"): LlmsCheck[] => validateLlmsTxt({ status: 200, contentType, text, bytes: Buffer.byteLength(text), truncated: false });
 const check = (cs: LlmsCheck[], id: string): LlmsCheck => cs.find((c) => c.id === id)!;
 const bytes = (s: string): string => String.fromCharCode(...Buffer.from(s, "utf8"));
-function best(work: () => unknown, rounds = 5): number {
-  let min = Infinity;
-  for (let i = 0; i < rounds; i++) {
-    const started = performance.now();
-    work();
-    min = Math.min(min, performance.now() - started);
-  }
-  return min;
-}
+
 
 // The form the linear code replaced, kept here as the reference of the differential cases below.
 const OLD_HTML = /<[a-zA-Z][a-zA-Z0-9-]*(?:\s+[^\s"'<>\/=\p{L}\p{N}_]*[\p{L}\p{N}_][^\s"'<>\/=]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|(?!["'])[^\s<>]+))?)*\s*\/?>|<\/[a-zA-Z][a-zA-Z0-9-]*\s*>|<!--/u;
@@ -46,13 +39,14 @@ test("K1: the Base URL value reaches the links check as before", () => {
   assert.match(check(checks(mk("    Base URL: https://example.com/")), "links").detail, /A Base URL line keeps them working/, "four spaces make an indented code line");
 });
 
-test("K1: a long run of spaces and tabs in a Base URL line takes linear time", () => {
-  const run = " \t".repeat(128 * 1024);
-  for (const line of ["Base URL: a" + run + "x", "Base URL:" + run, "   Base URL:" + run + "x" + run]) {
-    const text = "# T\n> s\n" + line + "\n## Docs\n- [G](/g)\n";
-    assert.ok(text.length > 256 * 1024);
-    const ms = best(() => checks(text), 3);
-    assert.ok(ms < 50, "the validation took " + ms.toFixed(2) + " ms, limit 50");
+// The two linear-time tests use the growth ratio of test/growth.ts, not a limit in milliseconds:
+// a fixed 50 ms limit failed on the slower CI runners on 2026-12-02 and kept 0.9.4 from npm.
+test("K1: a long run of spaces and tabs in a Base URL line takes linear time", async () => {
+  const shapes: Array<(run: string) => string> = [(r) => "Base URL: a" + r + "x", (r) => "Base URL:" + r, (r) => "   Base URL:" + r + "x" + r];
+  for (const shape of shapes) {
+    const doc = (n: number) => "# T\n> s\n" + shape(" \t".repeat(n)) + "\n## Docs\n- [G](/g)\n";
+    assert.ok(doc(128 * 1024).length > 256 * 1024);
+    await assertLinear("Base URL line", (text) => checks(text), doc(16 * 1024), doc(128 * 1024));
   }
 });
 
@@ -74,13 +68,13 @@ test("K2: the no-html check gives the verdicts of the regex it replaced, on a ge
   }
 });
 
-test("K2: a text of many tag starts with quoted values takes linear time", () => {
+test("K2: a text of many tag starts with quoted values takes linear time", async () => {
   const chunk = " a=\"<a b='\" c=x'";
-  const text = "# T\n\n<a" + chunk.repeat(Math.floor((256 * 1024 - 7) / chunk.length));
-  assert.ok(text.length > 255 * 1024);
-  assert.equal(check(checks(text), "no-html").status, "pass");
-  const ms = best(() => checks(text), 3);
-  assert.ok(ms < 50, "the validation took " + ms.toFixed(2) + " ms, limit 50");
+  const n = Math.floor((256 * 1024 - 7) / chunk.length);
+  const doc = (k: number) => "# T\n\n<a" + chunk.repeat(k);
+  assert.ok(doc(n).length > 255 * 1024);
+  assert.equal(check(checks(doc(n)), "no-html").status, "pass");
+  await assertLinear("no-html check", (text) => checks(text), doc(Math.floor(n / 8)), doc(n));
 });
 
 // ---------------------------------------------------------------- K3a and D1

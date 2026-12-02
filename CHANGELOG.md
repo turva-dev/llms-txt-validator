@@ -1,5 +1,8 @@
 # turva-llms-txt-validator changelog
 
+## 0.9.5 (2026-12-02)
+Version 0.9.4 was tagged but never reached npm. Two of its new tests held a check to a fixed limit of 50 ms, the slower CI runners went over that limit, the test step of the publish run failed, and npm publish was skipped. This release carries every change listed under 0.9.4. The two tests now compare the time of one input with the time of an input eight times its size. The other linear-time tests in this repo already measure growth by such a ratio, so a slow machine no longer fails them by itself.
+
 ## 0.9.4 (2026-12-02)
 This release fixes two quadratic-time scans, two places where an invisible character hid a link target from the masking, and one echo of text from the checked site. The hosted validator gets the same changes, except the `--json` target masking, which is in the package only.
 
