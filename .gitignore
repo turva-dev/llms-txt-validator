@@ -1,2 +1,8 @@
 node_modules/
 dist/
+THREAT_MODEL.md
+VULN-FINDINGS*
+*.pem
+*.key
+.env
+.dev.vars

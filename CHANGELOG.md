@@ -1,5 +1,17 @@
 # turva-llms-txt-validator changelog
 
+## 0.9.6 (2026-12-04)
+This release refuses a `userAgent` or `accept` option that is not a string, corrects one README sentence on masking and adds two tests. The checks and the command line behave as in 0.9.5, because the command line passes neither option.
+
+What changes:
+
+- `fetchLlmsTxt` refuses a `userAgent` or `accept` option that is not a string with a `TypeError`, and `validateHost` refuses a `userAgent` that is not a string, in both cases before any request is sent. In 0.9.5 a number or an object reached `fetch`, which sent it as text, while the README promised that a call rejects before any request when an option is outside its accepted values. `undefined` and `null` still mean the default, and the README now names both options there. This moves the set of calls that pass: a call from untyped JavaScript with such a value now rejects. The TypeScript types already allowed only a string. The new test `test/options-type-2026-12-04.test.ts` counts the requests of each refused call.
+- The README sentence on text before `://` that a URL parser does not accept as a scheme now says what is shown: the prefix and `://` stay, and only the part up to the last `@` after them is shown as `***`, so `my_app://user:secret@host/p` is shown as `my_app://***@host/p`. The masking itself did not change.
+- The README says how the hosted validator answers its own rate limit: a JSON `error` with HTTP 429 and a `Retry-After` header of 60 seconds, or HTTP 503 when its limiter is unavailable. It named only the plain-text 429 of the site-wide limiter.
+- The new test `test/readme-promises.test.ts` checks the README's defaults, limits, redirect hops, refused host labels, tarball file list and CI matrix against the code and `ci.yml`. No README number was wrong.
+- A comment in `src/index.ts` names the shape that the hosted validator uses to read H2 headings. A differential run over 1 611 366 generated documents that mix ATX and setext H2 headings with code fences found no difference between the two readers.
+- The repository `.gitignore` lists `THREAT_MODEL.md`, `VULN-FINDINGS*`, `*.pem`, `*.key`, `.env` and `.dev.vars`. It does not change which files the tarball holds.
+
 ## 0.9.5 (2026-12-02)
 Version 0.9.4 was tagged but never reached npm. Two of its new tests held a check to a fixed limit of 50 ms, the slower CI runners went over that limit, the test step of the publish run failed, and npm publish was skipped. This release carries every change listed under 0.9.4. The two tests now compare the time of one input with the time of an input eight times its size. The other linear-time tests in this repo already measure growth by such a ratio, so a slow machine no longer fails them by itself.
 

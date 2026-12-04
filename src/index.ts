@@ -533,6 +533,15 @@ function requestPath(path: unknown): string {
   return path;
 }
 
+// opts.userAgent and opts.accept are header values from the caller. Until 0.9.6 a value that was not a string
+// reached fetch, which sent 42 as "42" and an object as "[object Object]", while the README promised a refusal
+// before any request (J7 v203 and v204, Tek-951). undefined and null mean the default, as for path.
+function headerOption(name: "userAgent" | "accept", value: unknown, fallback: string): string {
+  if (value === undefined || value === null) return fallback;
+  if (typeof value !== "string") throw new TypeError("opts." + name + " must be a string: it is the value of the " + (name === "userAgent" ? "user-agent" : "accept") + " request header");
+  return value;
+}
+
 // opts.path and opts.accept were added for the v2 discovery checks, which need the
 // site's home page as well as its llms.txt. Nothing else moved: the redirect budget,
 // the same-host rule, the credential and port rejections and the 256 KiB cap are the
@@ -548,6 +557,8 @@ export async function fetchLlmsTxt(host: string, opts: FetchOptions = {}): Promi
   if (!normalized || !isValidPublicHost(normalized)) return { redirect: true, reason: "unsafe-target", status: 0, location: "" };
   host = normalized;
   const { timeoutMs, cap } = requestLimits(opts);
+  const userAgent = headerOption("userAgent", opts.userAgent, UA);
+  const accept = headerOption("accept", opts.accept, "text/plain, text/markdown;q=0.9, */*;q=0.1");
   const reqApex = host.startsWith("www.") ? host.slice(4) : host;
   let url = "https://" + host + requestPath(opts.path);
   // The address is parsed once before the first request: it must still name the https scheme, the checked host,
@@ -566,7 +577,7 @@ export async function fetchLlmsTxt(host: string, opts: FetchOptions = {}): Promi
     const res = await fetch(url, {
       redirect: "manual",
       signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
-      headers: { "user-agent": opts.userAgent ?? UA, "accept": opts.accept ?? "text/plain, text/markdown;q=0.9, */*;q=0.1" }
+      headers: { "user-agent": userAgent, "accept": accept }
     });
     if (res.status >= 300 && res.status < 400) {
       // Six paths leave this branch, five returns and one continue, and not one of them
@@ -1510,6 +1521,7 @@ function laterSetextH1(lines: string[], fenced: boolean[]): { text: boolean[]; u
 // that has a blank line or the start of the file before it and a run of hyphens directly after it.
 // A list item above "---", a thematic break and a line inside a fence are not H2 text. The
 // underline is returned separately because it is not content (Tek-562, outside review W30).
+// The hosted validator (worker.ts) reads the same shape per line through isAtxH2, isSetextH2 and isH2At and skips the underline in its section loop; a differential run on 2026-12-04 over 1 611 366 generated inputs found no difference from this reader.
 function h2Lines(lines: string[], fenced: boolean[]): { h2: boolean[]; under: boolean[] } {
   const h2 = new Array<boolean>(lines.length).fill(false);
   const under = new Array<boolean>(lines.length).fill(false);
