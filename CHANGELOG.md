@@ -1,5 +1,21 @@
 # turva-llms-txt-validator changelog
 
+## 0.9.7 (2026-12-04)
+This release makes the links check count Markdown links the way CommonMark does in the shapes listed below. A differential run against a CommonMark reference found all but the last one on 2026-12-04, the last one turned up while fixing them, and every case below was checked against micromark, a CommonMark implementation. The hosted validator at turva.dev gets the same change in site version 3.282.1.
+
+What changes:
+
+- Behavior change: an escaped `>` or `<` inside a target in angle brackets is part of the target. `[a](<\>>)` is now a link to `>`, and `[](<\>)` is no longer a link.
+- Behavior change: a link text that holds an image whose description holds a link is not a link, as in `[a ![b [c](d)](e)](f)`. The links inside the image description still do not count.
+- Behavior change: raw inline HTML and autolinks are read before the link brackets. A `]` inside `<a b=]>` or `<aa:]()>` closes no link text, and a `[` there opens none. A tag ends where its paragraph ends.
+- Behavior change: a definition label may hold an escaped bracket and no unescaped one. `[\]]: x` now defines a label, and `[[]: x` no longer does.
+- Behavior change: a `[label]:` that opens no definition is a use of the label and counts when the label has a definition. Examples are `[a]: x y` and a `[a]:` with nothing after it and no text on the next line.
+- Behavior change: a destination that starts with `<` is read in angle brackets only, so `[x]: <>a` is no definition.
+- Behavior change: the line of a definition holds no link. In `[a]: [b]` the destination is `[b]`, and a definition of `b` no longer turns it into a counted link.
+- These changes move the set of files that pass. A file whose only links were counted through one of these shapes now warns, and a file whose links were missed now passes.
+- README: the section on how links are read now describes the new rules. It also says that a list inside a block quote counts for the links check but is not a file list for the sections check. That was already the behavior but was not documented.
+- Tests: the new ones are in `test/commonmark-links-2026-12-04.test.ts`.
+
 ## 0.9.6 (2026-12-04)
 This release refuses a `userAgent` or `accept` option that is not a string, corrects one README sentence on masking and adds two tests. The checks and the command line behave as in 0.9.5, because the command line passes neither option.
 
