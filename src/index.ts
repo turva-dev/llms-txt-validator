@@ -119,7 +119,9 @@ function trimEnds(s: string, strip: (c: number) => boolean): string {
 // fillers, the variation selectors and the tag characters among them), plus U+0085, U+180E, U+200B, U+2800 and U+FFFD.
 // A list of three such characters left the rest in front of "//user:password@host", which then read as a relative path
 // and showed the password (K2-F1 of the outside reading, 2026-11-22). Every other character at an end stays.
-const URL_EDGE_CLASS = /^[\s\p{Cc}\p{Cf}\p{Z}\p{Default_Ignorable_Code_Point}]$/u;
+// The Unicode noncharacters (U+FDD0 to U+FDEF and U+xFFFE, U+xFFFF of every plane) and U+FFFC, the object replacement
+// character, are at an end too: a reader sees nothing there (V6 of the Antigravity run, 2026-12-05).
+const URL_EDGE_CLASS = /^[\s\p{Cc}\p{Cf}\p{Z}\p{Default_Ignorable_Code_Point}\p{Noncharacter_Code_Point}\uFFFC]$/u;
 function isUrlEdge(c: number): boolean {
   if (c <= 0x20 || c === 0x85 || c === 0x180e || c === 0x200b || c === 0x2800 || c === 0xfffd) return true;
   if (c >= 0xd800 && c <= 0xdfff) return false;
@@ -292,6 +294,8 @@ export function maskLocation(href: string, base?: string, written?: string): str
       if (firstSlash < 0) {
         if (!s.slice(0, s.lastIndexOf("@")).includes(":")) return s;
       } else if (firstAt > firstSlash) {
+        // Kept as a path on purpose, as in worker.ts maskLocation(): "CORP/erik:secret/sub@example.com" is a relative
+        // path to every URL parser, and a rule that masked it would also mask real paths such as "img/photo:1@2x.png".
         return s;
       }
     }
@@ -354,12 +358,30 @@ export function maskLocation(href: string, base?: string, written?: string): str
   // and a ? or # before the last @: no parse tells where the user information ends, and the cut at the ? showed part
   // of the password, so only the scheme is shown (fourth independent check). A refused target with no ? or # before
   // its last @ keeps the reading below, everything up to the last @ shown as ***.
+  // The same holds for a text that starts with "//" and for a scheme the parser refuses ("my_app://", "1app://",
+  // "ht tps://"): the cut at the ? showed the start of the password, so the scheme, when it is one, and "//***" are shown
+  // (V1 of the Antigravity run, 2026-12-05).
   const qAt = text.slice(shape.from).search(/[?#]/);
-  if (!shape.invalid && shape.from - shape.start >= 2 && qAt >= 0 && text.lastIndexOf("@") > shape.from + qAt) {
+  if (shape.from - shape.start >= 2 && qAt >= 0 && text.lastIndexOf("@") > shape.from + qAt) {
     const sc = /^[a-z][a-z0-9+.-]*:/i.exec(text);
-    if (sc) return sc[0] + "//***";
+    return (sc ? sc[0] : "") + "//***";
   }
   return fromText();
+}
+
+// The characters no address, redirect target or quoted link of a report shows, whatever their source: the control
+// characters, the format characters, the default-ignorable code points, the line and paragraph separators, the Unicode
+// noncharacters and U+FFFC. They are removed from every string that comes from the checked site before it is masked, so
+// an invisible character cannot hide the start of "//user:password@host" from the mask or push a different path out of
+// the cut (V2 of the Antigravity run, 2026-12-05). It is no part of stripInvisible(), which the rest of the report uses.
+const SITE_TEXT_JUNK = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}\p{Noncharacter_Code_Point}\uFFFC]/gu;
+function cleanSiteText(s: unknown): string {
+  return String(s).replace(SITE_TEXT_JUNK, "");
+}
+// The one place an address from the checked site becomes text of a check's detail: cleaned, then masked, then cut to 120.
+// Every Location, Link header, href and final address goes through it (K2 of the fix plan, 2026-12-06).
+function shownTarget(raw: string, base?: string, written?: string): string {
+  return cut(maskLocation(cleanSiteText(raw), base, written === undefined ? undefined : cleanSiteText(written)), 120);
 }
 
 // Unicode bidi controls (U+202A to U+202E, U+2066 to U+2069) have no place in a check's
@@ -482,8 +504,11 @@ function locationAsUtf8(raw: string): string {
 // as after it (V7 of the Antigravity run, 2026-12-02): an invisible character between the slashes of "//user:secret@host"
 // made maskLocation read the text as a path and show the password.
 export function maskTypedTarget(raw: string): string {
-  const shown = stripInvisible(stripControls(stripBidi(maskLocation(stripInvisible(stripControls(stripBidi(raw)))))));
-  return shown.includes("@") && /^\/(?!\/)/.test(shown) ? "/***" : shown;
+  const cleaned = cleanSiteText(raw);
+  const shown = cleanSiteText(maskLocation(cleaned));
+  // The cleaned input is tested as well as the masked text: "/user:secret?q=1@example.com" is masked to
+  // "/user:secret?***", which holds no @ any more (V3 of the Antigravity run, 2026-12-05).
+  return (shown.includes("@") || cleaned.includes("@")) && /^\/(?!\/)/.test(shown) ? "/***" : shown;
 }
 
 export function isValidPublicHost(host: string | null | undefined): boolean {
@@ -589,9 +614,9 @@ export async function fetchLlmsTxt(host: string, opts: FetchOptions = {}): Promi
       const shown = headerText(loc);
       const locUrl = locationAsUtf8(loc);
       if (!loc) return { redirect: true, reason: "no-location", status: res.status, location: "" };
-      if (hop >= 4) return { redirect: true, reason: "too-many", status: res.status, location: cut(maskLocation(shown, hidden ? undefined : url), 120) };
+      if (hop >= 4) return { redirect: true, reason: "too-many", status: res.status, location: shownTarget(shown, hidden ? undefined : url) };
       let next: URL;
-      try { next = new URL(locUrl, url); } catch { return { redirect: true, reason: "bad-location", status: res.status, location: cut(maskLocation(shown, hidden ? undefined : url), 120) }; }
+      try { next = new URL(locUrl, url); } catch { return { redirect: true, reason: "bad-location", status: res.status, location: shownTarget(shown, hidden ? undefined : url) }; }
       const parsedHref = next.href;
       // LV-22 (round S3, Tek-546): one trailing dot names the same host, as it does in the typed
       // address (normalizeHostInput), so a redirect to https://example.com./ is a same-site redirect.
@@ -599,8 +624,11 @@ export async function fetchLlmsTxt(host: string, opts: FetchOptions = {}): Promi
       if (next.hostname.length > 1 && next.hostname.endsWith(".")) next.hostname = next.hostname.slice(0, -1);
       const safeTarget = next.protocol === "https:" && !next.port && !next.username && !next.password && isValidPublicHost(next.hostname);
       const twin = (next.hostname.startsWith("www.") ? next.hostname.slice(4) : next.hostname) === reqApex;
-      if (!safeTarget) return { redirect: true, reason: "unsafe-target", status: res.status, location: cut(maskLocation(next.href, undefined, shown), 120) };
-      if (!twin) return { redirect: true, reason: "off-host", status: res.status, location: cut(maskLocation(next.href, undefined, shown), 120) };
+      // The origin of the request is the base here: with none, a protocol-relative Location with an edge byte after it
+      // ("//evil.example/x@trusted.example") was read from the text and shown as "//***@trusted.example", which names the
+      // wrong host (V4 of the Antigravity run, 2026-12-05).
+      if (!safeTarget) return { redirect: true, reason: "unsafe-target", status: res.status, location: shownTarget(next.href, new URL(url).origin, shown) };
+      if (!twin) return { redirect: true, reason: "off-host", status: res.status, location: shownTarget(next.href, new URL(url).origin, shown) };
       // A followed Location that reads as user information, as user_name:password@example.com resolved into
       // https://example.com/user_name:password@example.com, kept the password in the address the report showed (n1,
       // independent rerun 2026-11-22). The Location is read as written, against the address it came from, as a refused
@@ -1427,8 +1455,10 @@ function visibleText(s: string): string {
   }
   return out;
 }
+// Characters a reader does not see count as white space here: a title, a summary or a link name made only of zero-width
+// characters is empty (E5 of the Antigravity run, 2026-12-05).
 function hasVisibleText(s: string): boolean {
-  return visibleText(s).trim() !== "";
+  return stripInvisible(stripControls(stripBidi(visibleText(s)))).trim() !== "";
 }
 // A line of a block quote that carries text: after the ">" markers, nested ones included, something is left that renders
 // (S3, LV-15). ">>" and "> >" are empty quotes, "> > text" is not.
@@ -1679,9 +1709,23 @@ function blankCodeForHtml(prose: string, lineBlocks?: number[]): string {
   // A link destination in angle brackets, "[Guide](<guide (1).md>)" or "[Guide](<api>)", is no HTML tag, and the README
   // recommends the form (K15 of the Antigravity review, 2026-12-01). Only a destination that is followed by the end of
   // the link, ")" or a title, is blanked, so "](<b>bold</b>" stays a tag.
+  // It is blanked only when the "]" of the "](" closes a "[" opened earlier on the same line: "](<img src=x onerror=alert(1)>)"
+  // with no link text, and "[a] ](<img src=x onerror=alert(1)>)" where the "[" is already closed, are tags and not
+  // destinations (F3 of the Antigravity run, 2026-12-05).
   const angleDestination = /\]\([ \t]*(<[^<>\n]*>)(?=[ \t]*(?:\)|["'(]))/g;
+  // The open brackets of the current line are counted while the matches are read in order, so the scan stays linear: a "["
+  // opens one, a "]" closes one when one is open, and a line break closes all. The "]" of a match is counted on the next round.
+  let scanned = 0, open = 0;
   for (let m = angleDestination.exec(prose); m; m = angleDestination.exec(prose)) {
+    for (; scanned < m.index; scanned++) {
+      const ch = prose[scanned];
+      if (ch === "\n") open = 0;
+      else if (mask[scanned] === 1 || isEscaped(prose, scanned)) continue;
+      else if (ch === "[") open++;
+      else if (ch === "]" && open > 0) open--;
+    }
     if (mask[m.index] === 1 || isEscaped(prose, m.index)) continue;
+    if (open === 0) continue;
     const s = m.index + m[0].length - m[1]!.length;
     for (let k = s; k < s + m[1]!.length; k++) out[k] = " ";
   }
@@ -1804,7 +1848,11 @@ function baseUrlValue(line: string): string | null {
 // differential test against the old regex is in the tests of both repositories. Mirrors worker.ts hasHtmlMarkup().
 const HTML_TAG_OPEN = /<[a-zA-Z][a-zA-Z0-9-]*/gu;
 const HTML_TAG_END = /\s*\/?>/uy;
-const HTML_TAG_ATTR = /\s+[^\s"'<>\/=\p{L}\p{N}_]*[\p{L}\p{N}_][^\s"'<>\/=]*/uy;
+// A slash is a separator before an attribute as white space is, alone or in a run with it: "<img/src=x onerror=alert(1)>"
+// and "<img / src=x>" are tags to a browser (F5 of the Antigravity run, 2026-12-05). Named limit: an attribute written
+// straight after a quoted value, as in '<img src="x"onerror=1>', is not read, because the step would then depend on the
+// step before it and the boundary memo of hasHtmlMarkup() holds only when the text at the boundary decides alone.
+const HTML_TAG_ATTR = /[\s\/]+[^\s"'<>\/=\p{L}\p{N}_]*[\p{L}\p{N}_][^\s"'<>\/=]*/uy;
 const HTML_TAG_VALUE = /\s*=\s*(?:"[^"]*"|'[^']*'|(?!["'])[^\s<>]+)/uy;
 const HTML_CLOSE_OR_COMMENT = /<\/[a-zA-Z][a-zA-Z0-9-]*\s*>|<!--/u;
 function hasHtmlMarkup(text: string): boolean {
@@ -1849,8 +1897,8 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
   // caller of this function can pass, names the address it was redirected from alone instead of ending
   // in "to undefined" (Tek-668, NULL-2, mirrored from worker.ts).
   // shownFinalUrl, when fetchLlmsTxt set it, stands in for finalUrl (n1, independent rerun 2026-11-22).
-  const shownFinal = f.shownFinalUrl !== undefined ? maskLocation(f.shownFinalUrl) : f.finalUrl ? maskLocation(f.finalUrl) : "";
-  add("http-status", "pass", "File exists at /llms.txt", f.redirectedFrom ? "HTTP 200, followed a redirect from " + maskLocation(f.redirectedFrom) + (shownFinal ? " to " + shownFinal : "") : "HTTP 200");
+  const shownFinal = f.shownFinalUrl !== undefined ? shownTarget(f.shownFinalUrl) : f.finalUrl ? shownTarget(f.finalUrl) : "";
+  add("http-status", "pass", "File exists at /llms.txt", f.redirectedFrom ? "HTTP 200, followed a redirect from " + shownTarget(f.redirectedFrom) + (shownFinal ? " to " + shownFinal : "") : "HTTP 200");
   // A leading byte-order mark is stripped the same way the fetch path already strips it: the
   // TextDecoder used there removes a BOM by default, so the direct API took a different
   // document than the fetched one for the exact same bytes until this was measured (outside
@@ -2127,7 +2175,9 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
     const schemeMemo = new Map<string, boolean>();
     const hasScheme = (t: string): boolean => {
       let r = schemeMemo.get(t);
-      if (r === undefined) { r = /^[a-z][a-z0-9+.-]*:/i.test(t); schemeMemo.set(t, r); }
+      // A URL parser removes tab, LF and CR from anywhere in an address and C0 controls and spaces at its ends, so
+      // "java&#10;script:" is the scheme javascript and not a relative path (F6 of the Antigravity run, 2026-12-05).
+      if (r === undefined) { r = /^[a-z][a-z0-9+.-]*:/i.test(trimEnds(t.replace(/[\t\n\r]/g, ""), isC0OrSpace)); schemeMemo.set(t, r); }
       return r;
     };
     const relativeCount = named.filter((m) => !hasScheme(m.target)).length;
@@ -3037,7 +3087,9 @@ function parseLinkHeader(header: unknown): LinkHeaderValue[] {
     if (s[i] !== "<") { i = nextLinkValue(s, i); continue; }
     const gt = s.indexOf(">", i + 1);
     if (gt === -1) break;
-    const href = s.slice(i + 1, gt).trim();
+    // Only HTTP white space is trimmed: String.trim() also takes U+00A0, and the header is a ByteString, so it ate the last
+    // byte A0 of a UTF-8 character (F10 of the Antigravity run, 2026-12-05).
+    const href = trimChars(s.slice(i + 1, gt), " \t");
     i = gt + 1;
     const params: Record<string, string> = {};
     while (i < n) {
@@ -3194,9 +3246,9 @@ export function validateV2Discovery(found: LinkRelations | null, unreadReason: s
   const readLimit = readCap === 262144 ? "256 KiB" : readCap + " bytes";
   const where = found.headCut ? "in the first 65,536 characters of the head, the part that was read, or in the Link header" : found.readCut ? "in the first " + readLimit + " of the home page, the part that was read, or in the Link header" : "in the head or the Link header";
   add("v2-describedby", found.describedby ? "pass" : "info", "Home page points to its llms.txt (v2)",
-    found.describedby ? 'rel="describedby" to ' + cut(maskLocation(found.describedby), 120) : 'no rel="describedby" ' + where + '; v2 recommends it so an agent finds the file without guessing');
+    found.describedby ? 'rel="describedby" to ' + shownTarget(found.describedby) : 'no rel="describedby" ' + where + '; v2 recommends it so an agent finds the file without guessing');
   add("v2-markdown-alternate", found.markdown ? "pass" : "info", "Home page points to a markdown version (v2)",
-    found.markdown ? 'rel="alternate" type="text/markdown" to ' + cut(maskLocation(found.markdown), 120) : 'no rel="alternate" type="text/markdown" ' + where + '; v2 recommends it so an agent finds the markdown form without guessing');
+    found.markdown ? 'rel="alternate" type="text/markdown" to ' + shownTarget(found.markdown) : 'no rel="alternate" type="text/markdown" ' + where + '; v2 recommends it so an agent finds the markdown form without guessing');
   return checks;
 }
 
@@ -3216,7 +3268,7 @@ export async function validateHost(input: unknown, opts: ValidateHostOptions = {
     const raw = String(input ?? "");
     // The text of the error leaves without control, bidirectional or invisible characters, as the text quoted from a file
     // does (K20 of the Antigravity review, 2026-12-01).
-    const shown = /[@?#]/.test(raw) ? typedHostEcho(raw) : stripInvisible(stripControls(stripBidi(cut(raw, 120))));
+    const shown = /[@?#]/.test(raw) ? typedHostEcho(raw) : cut(cleanSiteText(raw), 120);
     throw new Error(shown ? "not a public domain name: " + shown : "not a public domain name");
   }
   // opts comes from the caller, and path and accept exist for this function's own

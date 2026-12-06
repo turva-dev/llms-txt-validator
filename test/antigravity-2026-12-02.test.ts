@@ -21,7 +21,9 @@ const bytes = (s: string): string => String.fromCharCode(...Buffer.from(s, "utf8
 
 
 // The form the linear code replaced, kept here as the reference of the differential cases below.
-const OLD_HTML = /<[a-zA-Z][a-zA-Z0-9-]*(?:\s+[^\s"'<>\/=\p{L}\p{N}_]*[\p{L}\p{N}_][^\s"'<>\/=]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|(?!["'])[^\s<>]+))?)*\s*\/?>|<\/[a-zA-Z][a-zA-Z0-9-]*\s*>|<!--/u;
+// The attribute separator is white space or a slash since 2026-12-05 (F5 of the second Antigravity run), and any run of the two
+// since the independent check of 2026-12-06: the reference takes the same.
+const OLD_HTML = /<[a-zA-Z][a-zA-Z0-9-]*(?:[\s\/]+[^\s"'<>\/=\p{L}\p{N}_]*[\p{L}\p{N}_][^\s"'<>\/=]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|(?!["'])[^\s<>]+))?)*\s*\/?>|<\/[a-zA-Z][a-zA-Z0-9-]*\s*>|<!--/u;
 
 // ---------------------------------------------------------------- K1
 

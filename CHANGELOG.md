@@ -1,5 +1,26 @@
 # turva-llms-txt-validator changelog
 
+## 0.9.8 (2026-12-06)
+This release cleans every address from the checked site before it is masked, and it closes three masking gaps. Four checks also read invisible characters, slashes in tags, angle brackets and line breaks inside a scheme differently, so a file that passed in 0.9.7 can warn now. The hosted validator at turva.dev gets the same changes in site version 3.284.0. The `--json` target masking is package only.
+
+What changes:
+
+- A check's detail shows an address from the checked site, such as a redirect target, the target in a `Link` header or the address the file came from. That address now loses its control characters, format characters, default-ignorable characters, line and paragraph separators, Unicode noncharacters and U+FFFC before it is masked and cut to 120 characters. Until 0.9.7 such a character could hide the start of `//user:password@host` from the masking or change which part of the address the cut kept.
+- The edge characters removed from both ends of an address now include the Unicode noncharacters and U+FFFC, the object replacement character.
+- An address that starts with `//`, or with a prefix before `://` that a URL parser refuses as a scheme, is shown as `//***` when a `?` or `#` comes before its last `@`. In 0.9.7 `//user:pw/pass?x@host.example/p` was shown as `//user:pw/pass?***`, and `my_app://user:pw/pass?x@host.example/p` as `my_app://user:pw/pass?***`, so the password stayed in view.
+- With `--json`, a target typed as a path is shown as `/***` when it holds an `@` before masking as well as after it. In 0.9.7 `/user:secret?q=1@example.com` was shown as `/user:secret?***`.
+- The target of a refused redirect, to another host or to an unsafe address, is masked against the address of the request. Before, a protocol-relative `Location` such as `//evil.example/x@trusted.example` with an edge character after it was masked as plain text and shown as `//***@trusted.example`, which named the wrong host.
+- The error for a domain that is not public cleans the typed text before it cuts it to 120 characters, and removes the noncharacters and U+FFFC too.
+- `findLinkRelations` trims only spaces and tabs around the target in a `Link` header. `String.trim()` also removed U+00A0, and the header arrives as bytes read as Latin-1, so the trim removed the last byte of a UTF-8 character that ends in the byte A0.
+- Behavior change: a title, a summary or a link name made only of invisible characters, such as U+200B, counts as empty.
+- Behavior change: a tab, line feed or carriage return inside a link target, written as a character reference as in `java&#9;script:alert(1)`, is removed before the scheme is read, as a URL parser removes it. Such a target now has the scheme `javascript` and warns as a target that is not an HTTP or HTTPS URL. In 0.9.7 it counted as a relative link.
+- Behavior change: the no-HTML check reads a `/` before an attribute as a separator, alone or next to white space. `<img/src=x onerror=alert(1)>` and `<img / src=x>` warn. An attribute right after a quoted value, as in `<img src="x"onerror=1>`, is still not read, and neither is one after a lone `!`.
+- Behavior change: the no-HTML check skips a target in angle brackets, as in `[Guide](<https://example.org/a>)`, only when the `]` before it closes a `[` opened earlier on the same line. `](<img src=x onerror=alert(1)>)` with no link text and `[a] ](<img src=x>)` now warn.
+- These four behavior changes move the set of files that pass. A title made only of invisible characters now fails the title check. A summary or a link name made only of them, and the other three shapes, now warn.
+- A text that starts with no slash and has a `/` before its first `@`, such as `CORP/erik:secret/sub@example.com`, is still read as a relative path and shown as written. Masking it would also mask real paths such as `img/photo:1@2x.png`. A test now holds this rule.
+- README: the passages on the `detail` text, masking, the edge set, check 8, empty titles and how links are read describe the new behavior.
+- Tests: the new ones are in `test/antigravity-2026-12-05.test.ts`.
+
 ## 0.9.7 (2026-12-04)
 This release makes the links check count Markdown links the way CommonMark does in the shapes listed below. A differential run against a CommonMark reference found all but the last one on 2026-12-04, the last one turned up while fixing them, and every case below was checked against micromark, a CommonMark implementation. The hosted validator at turva.dev gets the same change in site version 3.282.1.
 
