@@ -832,7 +832,7 @@ test("a blockquote after other text warns with its line, and a missing one keeps
   ]) {
     const c = byId(validateLlmsTxt(good(text)), "summary");
     assert.equal(c.status, "warn");
-    assert.equal(c.detail, "recommended by the format (> one-line summary), not required");
+    assert.equal(c.detail, "recommended by the format (> short summary), not required");
   }
   assert.equal(byId(validateLlmsTxt(good("# T\n\n> One line.\n\n## Docs\n\n- [G](https://ex.com/g)\n")), "summary").status, "pass");
 });
@@ -850,7 +850,7 @@ test("F08: a code block right after the title is not a blockquote summary, 0 to 
   ]) {
     const c = byId(validateLlmsTxt(good(text)), "summary");
     assert.equal(c.status, "warn", text);
-    assert.equal(c.detail, "recommended by the format (> one-line summary), not required", text);
+    assert.equal(c.detail, "recommended by the format (> short summary), not required", text);
   }
   for (const spaces of ["", " ", "  ", "   "]) {
     const text = "# T\n\n" + spaces + "> One line.\n\n## Docs\n\n- [G](https://ex.com/g)\n";
@@ -1028,5 +1028,5 @@ test("a blockquote indented as code (4+ spaces) still does not count as the summ
   const text = "# Example\n\n    > Summary\n\n## Docs\n\n- [Guide](https://example.com/guide)\n";
   const checks = validateLlmsTxt(good(text));
   assert.equal(byId(checks, "summary").status, "warn");
-  assert.equal(byId(checks, "summary").detail, "recommended by the format (> one-line summary), not required");
+  assert.equal(byId(checks, "summary").detail, "recommended by the format (> short summary), not required");
 });

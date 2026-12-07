@@ -1,5 +1,15 @@
 # turva-llms-txt-validator changelog
 
+## 0.9.9 (2026-12-07)
+This release fixes a TypeScript type that refused what the README promises, and changes the wording of one check detail. No check changes its result.
+
+What changes:
+
+- The TypeScript types accept `null` for `userAgent` and `accept`, as they already did for `timeoutMs`, `cap` and `path`. The README and the code have always read `null` as the default, but until 0.9.8 a TypeScript caller got error TS2322 when it passed `null` for these two options.
+- The detail text of the summary check, when a file has no blockquote summary, now reads "recommended by the format (> short summary), not required". It said "one-line summary" before. The hosted validator at turva.dev carries the same wording.
+- Three comments in the source that described the code wrongly are corrected: how a redirect address is read before it is followed, where a title may stand in a link reference definition, and that a shortcut reference after a failed inline link still resolves. No behavior changes.
+- Tests: a type test in `test/null-header-options-2026-12-07.test.ts`, compiled by the type check and the build.
+
 ## 0.9.8 (2026-12-06)
 This release cleans every address from the checked site before it is masked, and it closes three masking gaps. Four checks also read invisible characters, slashes in tags, angle brackets and line breaks inside a scheme differently, so a file that passed in 0.9.7 can warn now. The hosted validator at turva.dev gets the same changes in site version 3.284.0. The `--json` target masking is package only.
 

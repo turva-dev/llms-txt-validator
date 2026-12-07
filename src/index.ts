@@ -51,14 +51,15 @@ export type FetchRedirect = {
   status: number;
   location: string;
 };
-// null means the default for timeoutMs, cap and path, as undefined does (the README says so, and the code has always
-// read it so); until 0.8.4 the declaration refused null, so a TypeScript caller could not pass what the text promised.
+// null means the default for timeoutMs, cap, path, userAgent and accept, as undefined does (the README says so, and the
+// code has always read it so); until 0.8.4 the declaration refused null for the first three and until 0.9.9 for
+// userAgent and accept, so a TypeScript caller could not pass what the text promised.
 export type ValidateHostOptions = {
   timeoutMs?: number | null;
   cap?: number | null;
-  userAgent?: string;
+  userAgent?: string | null;
   path?: string | null;
-  accept?: string;
+  accept?: string | null;
 };
 export type FetchOptions = ValidateHostOptions;
 // What validateLlmsTxt reads. A fetchLlmsTxt result fits, and so does a hand-built object that
@@ -130,8 +131,9 @@ function isUrlEdge(c: number): boolean {
 // A header value reaches this code as one code unit per byte (fetch hands out a ByteString), so a Location whose bytes are
 // UTF-8 text shows each character as two or three Latin-1 characters, and an invisible character at its start (U+3000 as
 // the bytes E3 80 80) is then not the character the edge trim removes (V1 of the C1c outside run, 2026-11-22). The value
-// is read as UTF-8 text when every code unit is a byte, one valid sequence at a time. Only
-// the masking reads this text: the address that is followed is resolved from the value as it arrived.
+// is read as UTF-8 text when every code unit is a byte, one valid sequence at a time. This text
+// is for the masking. The address that is followed is read by locationAsUtf8, which reads valid UTF-8 first (K13) and
+// otherwise takes the value as it arrived.
 function headerText(raw: string): string {
   let high = false;
   for (let i = 0; i < raw.length; i++) {
@@ -942,8 +944,8 @@ function quoteMarkers(line: string): { quote: number; at: number } {
 // is taken off before the line is read. Until S3 the line above had to be blank, a heading, a list item or a definition, which
 // refused a definition after "---" or after an empty quote and accepted one that continued a list item. A "definition"
 // written inside an inline code span is the span's own literal text (VREG1, round 3 Tek-542). A title after the
-// target counts only in quotes or parentheses on the same line; anything else trailing the target, such as a bare word,
-// makes the whole line not a definition, matching CommonMark. A destination without angle brackets must have balanced
+// target counts in quotes or parentheses, on the same line or on the next line (K18a); anything else trailing the
+// target, such as a bare word, makes the whole line not a definition, matching CommonMark. A destination without angle brackets must have balanced
 // parentheses (S3, LV-09). Only the first definition of a given label counts, per spec. A destination wrapped in angle brackets
 // has them stripped. defAt, when given, receives the index of the "[" of every definition line.
 // A label holds no unescaped bracket and may hold an escaped one ("[\]]"), and a destination in angle brackets may hold an
@@ -1009,7 +1011,8 @@ function collectLinkDefinitions(text: string, lineBlocks?: number[], defAt?: Set
 // closeOf paired with its "[", but a link whose text holds another link is no link, because CommonMark
 // does not allow a link inside a link. A label ends at the paragraph, which the block numbers of the reader say (S3, LV-06). A
 // full or collapsed reference link, "[text][label]" or "[text][]", resolves against collectLinkDefinitions; an unresolved label
-// is read as plain brackets, and so is a shortcut reference "[text]" after an inline attempt that did not parse (S3, LV-11). A
+// is read as plain brackets, but a shortcut reference "[text]" after an inline attempt that did not parse still resolves
+// against a definition (S3, LV-11). A
 // resolved or inline target is decoded for backslash escapes and complete character references ("&#58;", "&amp;", ...), the
 // way CommonMark does and not like an HTML attribute (S3, LV-18). The scan carries no bound and no backtracking: the closing
 // ">", quote, "]" and line end are looked up in a list of every position of that character, built on its first use and
@@ -1994,7 +1997,7 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
       if (/^ {0,3}>/.test(lines[i]!) && quoteHasText(lines[i]!)) { late = i; break; }
     }
     add("summary", "warn", "Blockquote summary after the title", late === -1
-      ? "recommended by the format (> one-line summary), not required"
+      ? "recommended by the format (> short summary), not required"
       : "the blockquote at line " + (late + 1) + " comes after other text, and the format places the summary directly after the title");
   }
   // Headings are read outside fences only, and with the same indentation the H1 check and
