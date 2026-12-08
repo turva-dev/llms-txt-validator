@@ -1,5 +1,11 @@
 # turva-llms-txt-validator changelog
 
+## 0.9.10 (2026-12-08)
+This release keeps the line number in one warning and corrects the reason the README and a code comment give for the largest read limit. No check changes its result.
+
+- The summary check warns about a blockquote that comes after other text before the first H2, and names its line. A line that looked like a heading inside a raw HTML block, such as `## Docs` between `<div>` and `</div>`, ended that search, so the warning lost its line number. Lines of raw HTML blocks are now skipped in that search, as the sections check has skipped them since 0.8.6. The hosted validator on turva.dev made the same change.
+- The README and the comment above the read limit said the 2 MiB maximum of `cap` exists because the HTML check reads the whole body with one pattern. That check reads tags in linear time since 0.9.5. The change was made for 0.9.4, which never reached npm. Both now say why the limit was set and that it stays as a bound on memory and time. The limit itself is unchanged.
+
 ## 0.9.9 (2026-12-07)
 This release fixes a TypeScript type that refused what the README promises, and changes the wording of one check detail. No check changes its result.
 

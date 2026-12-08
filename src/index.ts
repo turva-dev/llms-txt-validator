@@ -526,10 +526,12 @@ export function isValidPublicHost(host: string | null | undefined): boolean {
   return true;
 }
 
-// The largest read limit a caller may ask for, and the largest timeout the platform timer takes. The HTML
-// check reads the whole body with one pattern, and a body of attribute-like text that is several megabytes
-// long overflowed the engine's stack inside it, so a larger limit could end in an internal RangeError. 2 MiB
-// is eight times the default and below the smallest size where that was measured.
+// The largest read limit a caller may ask for, and the largest timeout the platform timer takes. The limit was
+// set when the HTML check read the whole body with one pattern, and a body of attribute-like text that was
+// several megabytes long overflowed the engine's stack inside it. Since 0.9.5 (the change was made for 0.9.4,
+// which never reached npm) that check reads tags in linear time, so the overflow no longer sets the limit;
+// 2 MiB stays as a bound on the memory and time one call may take, eight times the default. The value has not
+// been measured again since that change.
 const MAX_CAP = 2097152;
 const MAX_TIMEOUT_MS = 2147483647;
 
@@ -1988,11 +1990,16 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
     // missing one, and the detail says which (outside retest 2026-09-26, mirrored from worker.ts
     // v3.176.0). The status is warn either way, because the format places the summary directly
     // after the title.
+    // The lines of raw HTML blocks are masked like fences, as for the sections check below, so a heading-like
+    // line inside such a block no longer ends the scan and drops the line number (0.9.10, mirrored from the
+    // hosted validator of site 3.287.0).
     const fence = fenceMask(lines);
-    const lateH2 = h2Lines(lines, fence).h2;
+    const lateHtml = htmlBlockLines(lines, readBlockInfo(lines).blocks);
+    const lateMask = fence.map((f, i) => f || lateHtml[i]!);
+    const lateH2 = h2Lines(lines, lateMask).h2;
     let late = -1;
     for (let i = h1End + 1; i < lines.length; i++) {
-      if (fence[i]) continue;
+      if (lateMask[i]) continue;
       if (lateH2[i]) break;
       if (/^ {0,3}>/.test(lines[i]!) && quoteHasText(lines[i]!)) { late = i; break; }
     }
