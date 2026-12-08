@@ -346,7 +346,7 @@ test("Tek-745 K10b: a home page cut by the 256 KiB read limit reports the part t
   }
   // a head that is itself over the 65,536 character cap keeps its own text, cut by the read limit or not
   const longHead = await hostWith("<html><head>" + "<meta name=\"a\" content=\"b\">".repeat(12000) + links + "</head></html>");
-  assert.match(detailOf(longHead, "v2-describedby"), /^no rel="describedby" in the first 65,536 characters of the head, the part that was read, or in the Link header;/);
+  assert.match(detailOf(longHead, "v2-describedby"), /^no rel="describedby" in the first 65,536 UTF-16 code units of the head, the part that was read, or in the Link header;/);
   // a page under the limit, and a relation before the cut, keep their old wording and result
   const small = await hostWith("<head><title>t</title></head>");
   assert.match(detailOf(small, "v2-describedby"), /^no rel="describedby" in the head or the Link header;/);

@@ -1,5 +1,26 @@
 # turva-llms-txt-validator changelog
 
+## 0.9.11 (2026-12-08)
+This release changes the warnings in two narrow shapes, one warning fewer and one more, and rewords two detail texts. Only the second shape can change a result. The hosted validator on turva.dev carries the same changes from site 3.287.2.
+
+What can change a result:
+
+- The links check ends the section under an H2 at an H1 underlined with `=`, as it already did at an H1 written with `#`. A list line that looks like a link entry but is not a Markdown link, such as `- [Name](https://example.com/b.md: notes)`, no longer warns when it stands after a second H1 underlined with `=`. The result stays "valid with warnings", because the sections check still warns about the second H1.
+- The sections check no longer reads a list marker line inside a raw HTML block as a list item, and the block ends any list item that is open above it. A file whose only "file list" in a section was a marker line inside a raw HTML block followed by a paragraph of two or three columns of indent that holds a link, such as `<?x`, `- note`, `?>`, a blank line and `  [x](https://example.com/a)`, now gets the warning "no file list" in that section. Such a file read "valid" and now reads "valid with warnings". A block that the HTML check already flags, such as one opened with `<div>`, kept the file at "valid with warnings" before, and the file now carries one warning more.
+
+What changes in a detail text only:
+
+- When the home page answers with a redirect that has no `Location` header, the two discovery rows say "the home page answered with a redirect that has no Location header, so this was not measured". When it redirects more than four times inside the same host, they say "the home page redirects more than four times, so this was not measured". Both said "the home page redirects away from this host" before. Status `info` and the summary are unchanged. Every other redirect, to another host included, keeps the old text.
+- The discovery rows say "in the first 65,536 UTF-16 code units of the head" where they said "characters". The limit counts UTF-16 code units, as the README already said, so a head of 33,000 emoji is over it. The limit itself is unchanged.
+
+Text and comments only:
+
+- A limit that stays on purpose: a raw HTML block that stands directly under a paragraph line is not read as a block, so a heading-like line inside it still ends the search for a late summary, and the warning then carries no line number. The same block after a blank line has kept the number since 0.9.10. The comment above the block reader says so.
+- A comment said that the HTML attribute reader also reads the `Link` response header. The header goes through `headerText` and its character references stay as sent.
+- The comment at the top of the command line tool says that the two discovery checks carry status "pass" or "info".
+- The README limits the sentence about options that are rejected to options the called function reads, because `validateHost` ignores `path` and `accept`. It says that the shorthand `//***` for an ambiguous address needs a `/` before the `?` or `#`, so `my_app://user:pw?x@host.example/p` is shown as `my_app://***`, and names the UTF-16 code units. SECURITY.md says that 8 seconds and 256 KiB are the defaults.
+- Tests: `test/sl-2026-12-08.test.ts`, twelve cases. Two older tests that locked the word "characters" now lock "UTF-16 code units".
+
 ## 0.9.10 (2026-12-08)
 This release keeps the line number in one warning and corrects the reason the README and a code comment give for the largest read limit. No check changes its result.
 

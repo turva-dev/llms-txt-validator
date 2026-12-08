@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // CLI for turva-llms-txt-validator. Exit codes: 0 = valid (or valid with
 // warnings), 1 = not valid (or warnings with --strict), 2 = could not fetch
-// or bad input. The two v2 discovery checks and the input-path note carry status
-// "info" and move no exit code, by design. Same checks as the hosted validator, and the same
+// or bad input. The two v2 discovery checks carry status "pass" or "info", and the input-path note
+// carries "info"; none of them moves an exit code, by design. Same checks as the hosted validator, and the same
 // JSON shape for a completed validation:
 // curl -H "Accept: application/json" "https://turva.dev/llms-txt-validator?url=example.com"
 import { readFileSync } from "node:fs";

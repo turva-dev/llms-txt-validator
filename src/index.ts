@@ -1417,7 +1417,8 @@ function listItemHasLink(l: string, hasLink: boolean): boolean {
 // Character references in Markdown text and in a destination (S3, LV-18): a decimal reference of one to seven digits, a hex one of
 // one to six and a named one, each ended by a semicolon, the way CommonMark reads them. The HTML attribute reader
 // (decodeAttributeValue) also decodes a reference without the semicolon and one with too many digits, which a Markdown
-// destination keeps literally, and it stays the reader for a Link header and for HTML. A code point CommonMark replaces
+// destination keeps literally, and it stays the reader for the attribute values of HTML elements. A Link header is not HTML:
+// it goes through headerText and its character references stay as sent (S59, 0.9.11). A code point CommonMark replaces
 // becomes U+FFFD, and a name that is not in the table stays as written.
 function decodeReferences(s: string): string {
   if (!s.includes("&")) return s;
@@ -1547,6 +1548,9 @@ function listItemOffset(l: string, col: number): number {
 // block ends as CommonMark says for its type. An opener of type 1 to 5 in an uncertain place may still be a block that runs on
 // over blank lines up to its end marker, so no opener is read after it until that marker has been seen, or for good when it
 // never comes.
+// A limit that follows from this, on purpose (S76 of the outside read of 2026-12-08, 0.9.11): a raw HTML block directly under
+// a paragraph line is not read as a block, so a heading-like line inside it is not masked in the search for a late summary.
+// It ends that search, and the warning then carries no line number. The same shape after a blank line keeps the number (0.9.10).
 function htmlBlockLines(lines: string[], blocks: number[]): boolean[] {
   const out = new Array<boolean>(lines.length).fill(false);
   let open = false, ends: string[] | null = null;
@@ -1753,6 +1757,8 @@ function blankCodeForHtml(prose: string, lineBlocks?: number[]): string {
 function unparsedLinkEntries(lines: string[], fenced: boolean[], linkAt: Set<number>, code: Uint8Array, defAt: Set<number>, html: boolean[]): { unparsed: number[]; marker: number[] } {
   const unparsed: number[] = [], marker: number[] = [];
   const h2 = h2Lines(lines, fenced).h2;
+  // An underlined (setext) H1 ends the section as an ATX H1 does (S55, 0.9.11). The sections check reads it the same way.
+  const sx = laterSetextH1(lines, fenced);
   let inH2 = false, offset = 0;
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]!;
@@ -1760,7 +1766,7 @@ function unparsedLinkEntries(lines: string[], fenced: boolean[], linkAt: Set<num
     offset += (fenced[i] || html[i] ? 0 : l.length) + 1;
     if (fenced[i] || html[i]) continue;
     if (h2[i]) { inH2 = true; continue; }
-    if (/^ {0,3}#(?:[ \t]|$)/.test(l)) { inH2 = false; continue; }
+    if (/^ {0,3}#(?:[ \t]|$)/.test(l) || sx.text[i]) { inH2 = false; continue; }
     if (!inH2) continue;
     const m = /^[ \t]*(?:[-*+]|\d{1,9}[.)]|[\u2013\u2014\u2022])[ \t]+\[/.exec(l);
     if (!m) continue;
@@ -1824,6 +1830,14 @@ function redirectFailDetail(f: FetchRedirect): string {
   if (f.reason === "unsafe-target") return "redirects to an unsupported target (" + f.location + "). Only https redirects to the same site are followed";
   if (f.reason === "too-many") return "too many redirects. The llms.txt is not served at a stable URL";
   return "got a " + f.status + " redirect without a usable Location header";
+}
+
+// What the two discovery rows say when the home page was a redirect that was not followed (S54, 0.9.11). A redirect with no
+// Location header and a same-host chain of more than four redirects are not a move to another host, so they say what happened.
+function homeRedirectNote(f: FetchRedirect): string {
+  if (f.reason === "no-location") return "the home page answered with a redirect that has no Location header, so this was not measured";
+  if (f.reason === "too-many") return "the home page redirects more than four times, so this was not measured";
+  return "the home page redirects away from this host, so this was not measured";
 }
 
 // The value of a "Base URL:" line, or null when the line is none (K1 of the Antigravity run, 2026-12-02). It replaces the
@@ -2088,6 +2102,9 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
       const h1 = !h2Mask[i] && (/^ {0,3}#(?:[ \t]|$)/.test(l) || sx.text[i]);
       if (misplaced === -1 && i > firstIdx && h1) misplaced = i;
       if (h1) { inSection = false; itemOpen = false; continue; }
+      // A line inside a raw HTML block holds no list item: a marker line there opens no list state, and the block ends any
+      // open item (S57, 0.9.11). Until 0.9.10 such a marker line followed by an indented link paragraph passed this check.
+      if (htmlLine[i]) { itemOpen = false; afterFence = false; continue; }
       // A link on a line that continues an open list item counts as that item's link (Tek-560):
       // a marker alone on its line, a link on the next line, or a lazy continuation line. A blank
       // line keeps the item open only for a line indented to the item's content column after it. A
@@ -3254,7 +3271,7 @@ export function validateV2Discovery(found: LinkRelations | null, unreadReason: s
   // a query value or a fragment in a published link stays out of the report; until 2026-09-27 it
   // was only cut (Tek-496). A relative target stays relative.
   const readLimit = readCap === 262144 ? "256 KiB" : readCap + " bytes";
-  const where = found.headCut ? "in the first 65,536 characters of the head, the part that was read, or in the Link header" : found.readCut ? "in the first " + readLimit + " of the home page, the part that was read, or in the Link header" : "in the head or the Link header";
+  const where = found.headCut ? "in the first 65,536 UTF-16 code units of the head, the part that was read, or in the Link header" : found.readCut ? "in the first " + readLimit + " of the home page, the part that was read, or in the Link header" : "in the head or the Link header";
   add("v2-describedby", found.describedby ? "pass" : "info", "Home page points to its llms.txt (v2)",
     found.describedby ? 'rel="describedby" to ' + shownTarget(found.describedby) : 'no rel="describedby" ' + where + '; v2 recommends it so an agent finds the file without guessing');
   add("v2-markdown-alternate", found.markdown ? "pass" : "info", "Home page points to a markdown version (v2)",
@@ -3289,7 +3306,7 @@ export async function validateHost(input: unknown, opts: ValidateHostOptions = {
   try {
     const home = await fetchLlmsTxt(host, { ...opts, path: "/", accept: "text/html, */*;q=0.1" });
     discovery = home.redirect
-      ? validateV2Discovery(null, "the home page redirects away from this host, so this was not measured")
+      ? validateV2Discovery(null, homeRedirectNote(home))
       : home.status !== 200
         ? validateV2Discovery(null, "the home page returned HTTP " + home.status + ", so this was not measured")
         : validateV2Discovery(findLinkRelations(home.text, home.linkHeader, home.truncated, [home.finalUrl, "https://" + host + "/"]), undefined, requestLimits(opts).cap);
