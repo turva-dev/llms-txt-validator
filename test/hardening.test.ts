@@ -284,7 +284,9 @@ test("every redirect refusal shows its Location masked, the too-many and bad-loc
 });
 
 test("the README examples of masking and of the option limits are what the code does", () => {
-  const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8");
+  // Since 0.10.1 the masking rules live in docs/output-masking.md and the option table stays in the README.
+  const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8")
+    + readFileSync(new URL("../../docs/output-masking.md", import.meta.url), "utf8");
   assert.equal(maskLocation("https://user:pa?ss@example.com/"), "https://***");
   assert.ok(readme.includes("`https://user:pa?ss@example.com/`, `https://example.org?e=a@b.com` and `https:///host?e=a@b.com` are shown as `https://***`"));
   assert.equal(maskLocation("https://example.org?e=a@b.com"), "https://***");

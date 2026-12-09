@@ -1,5 +1,8 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.1 (2026-12-09)
+The README is shorter: the exact masking and character-cleaning rules moved word for word to `docs/output-masking.md`, and the full check table and the Markdown reading rules moved to `docs/parsing.md`. It keeps a summary of each and links to both. No code changed, and the checks, the output and the exit codes are the same as in 0.10.0.
+
 ## 0.10.0 (2026-12-09)
 This release reads links, headings and raw HTML blocks with one CommonMark 0.31.2 block reader. Results change in both directions. Some files gain links or a heading, and some gain a warning they did not have before. Where commonmark.js 0.31.2 and micromark 4.0.3 read a form differently, the validator keeps the reading of 0.9.11. The hosted validator on turva.dev has carried the same logic since site 3.288.0.
 
