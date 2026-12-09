@@ -1,5 +1,19 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.0 (2026-12-09)
+This release reads links, headings and raw HTML blocks with one CommonMark 0.31.2 block reader. Results change in both directions. Some files gain links or a heading, and some gain a warning they did not have before. Where commonmark.js 0.31.2 and micromark 4.0.3 read a form differently, the validator keeps the reading of 0.9.11. The hosted validator on turva.dev has carried the same logic since site 3.288.0.
+
+What can change a result:
+
+- The links check counts an inline or definition title in parentheses, a title with a quote escaped by a backslash and a title that runs over several lines of one paragraph. A title that crosses a blank line is still no title.
+- A full reference whose label spans lines resolves, and so does a definition whose label spans lines or whose destination stands on the next line. As in CommonMark, a label of more than 999 characters is no label.
+- Block quotes and list items are read as containers, so a fence, a block boundary or a definition inside one is read as it is at the top level.
+- The H1 and H2 checks read headings from the block reader. Paragraph text of several lines underlined with `=` or `-` is a heading, and so is text that starts with `#` without a space, such as `#Project` over `===`. A second H1 in that form now gets the out-of-place warning, and a file whose only title is such a heading now passes the H1 check. A heading inside a block quote or a list item is not counted.
+- The no-HTML check reads inline HTML as CommonMark does. An HTML comment inside a paragraph counts only when it closes in that paragraph, so `text <!-- note` no longer warns, and an email autolink is not a tag.
+- A raw HTML block of types 1 to 6 interrupts a paragraph and closes a list item whose content column is past the opener's indent, as CommonMark section 4.6 reads it. A heading or a link inside such a block is no longer counted, and a late summary under such a block keeps its line number. A fence opener inside an HTML block opens no fence. The no-HTML check now warns on a line that opens a block of type 1 or 6 without its closing `>`, such as `<div`, `</div` or `<pre`, when a blank line and more content come after it.
+
+The new tests are in `test/ag-commonmark.test.ts`, 42 cases. Eight older expectations moved with the readings above, in `test/tek496.test.ts`, `test/tek562.test.ts`, `test/antigravity-2026-12-02.test.ts`, `test/hardening.test.ts` and `test/sl-2026-12-08.test.ts`.
+
 ## 0.9.11 (2026-12-08)
 This release changes the warnings in two narrow shapes, one warning fewer and one more, and rewords two detail texts. Only the second shape can change a result. The hosted validator on turva.dev carries the same changes from site 3.287.2.
 

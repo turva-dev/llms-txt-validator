@@ -106,15 +106,15 @@ test("S57 control: a list item before the HTML block and a link item after it st
   assert.equal(byId(run(section("- [x](https://example.com/a)\n\n<div>\n- note\n</div>\n")), "sections").status, "pass");
 });
 
-// ---- S76: a limit that stays on purpose ----
+// ---- S76: raw HTML block directly under a paragraph (CommonMark 4.6) ----
 
 const lateTail = "\n\n## Docs\n\n- [A](https://example.com/a): x\n";
 
-test("S76: a raw HTML block directly under a paragraph is not masked, so the late summary warning has no line number; after a blank line it has one", () => {
+test("S76: a raw HTML block directly under a paragraph is masked under CommonMark 4.6, so the late summary warning keeps its line number", () => {
   const summary = (text: string) => byId(run(text), "summary");
   const underParagraph = summary("# Site\n\nIntro text.\n<div>\n## Docs\n</div>\n\n> late summary" + lateTail);
   assert.equal(underParagraph.status, "warn");
-  assert.equal(underParagraph.detail, "recommended by the format (> short summary), not required");
+  assert.match(underParagraph.detail, /the blockquote at line 8 comes after other text/);
   const afterBlank = summary("# Site\n\n<div>\n## Docs\n</div>\n\n> late summary" + lateTail);
   assert.equal(afterBlank.status, "warn");
   assert.match(afterBlank.detail, /the blockquote at line 7 comes after other text/);

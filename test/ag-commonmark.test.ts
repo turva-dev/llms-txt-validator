@@ -432,3 +432,83 @@ test("item 3: R1 class 6 (tag whitespace), R5 (embedded tags and mid-doc openers
   }
 });
 
+// --- Item 4 (CommonMark 4.6 raw HTML block start): interrupting paragraphs and inside containers ---
+
+test("item 4: raw HTML blocks of types 1-6 interrupt paragraphs and hide links and headings", () => {
+  assert.equal(count("para\n<div>\n[B](https://example.org/ZQB1)\n"), 0);
+  assert.equal(count("para\n<div/>\n[B](https://example.org/ZQB2)\n"), 0);
+  assert.equal(count("para\n<pre>\n[B](https://example.org/ZQB3)\n</pre>\n[C](https://example.org/ZQC3)\n"), 1);
+  assert.equal(count("para\n<!--\n[B](https://example.org/ZQB4)\n-->\n[C](https://example.org/ZQC4)\n"), 1);
+  assert.equal(count("para\n<?\n[B](https://example.org/ZQB5)\n?>\n[C](https://example.org/ZQC5)\n"), 1);
+  assert.equal(count("para\n<!A\n[B](https://example.org/ZQB6)\n>\n[C](https://example.org/ZQC6)\n"), 1);
+  assert.equal(count("para\n<![CDATA[\n[B](https://example.org/ZQB7)\n]]>\n[C](https://example.org/ZQC7)\n"), 1);
+  assert.equal(fullCheck(head + "para\n<div>\n# Second H1\n## Inside H2\n\n- [A](https://example.org/ZQA1)\n", "sections").detail, "1 section, 1 carrying a file list");
+});
+
+test("item 4: raw HTML blocks inside blockquotes hide inner markdown and close when the quote ends", () => {
+  assert.equal(count("> <div>\n> [B](https://example.org/ZQE1)\n"), 0);
+  assert.equal(count("> <div>\n[B](https://example.org/ZQE2)\n"), 1);
+  assert.equal(count("> <!--\n> [B](https://example.org/ZQE3)\n"), 0);
+  assert.equal(count("> <!--\n>\n> [B](https://example.org/ZQE4)\n"), 0);
+  assert.equal(count("> <!--\n\n[B](https://example.org/ZQE5)\n"), 1);
+  assert.equal(count("> <!--\n[B](https://example.org/ZQE6)\n"), 1);
+  assert.equal(count("> <span>\n> [B](https://example.org/ZQE7)\n"), 0);
+  assert.equal(count("> <!A\n> text\n> [B](https://example.org/ZQE8)\n> end>\n> [C](https://example.org/ZQF8)\n"), 1);
+});
+
+test("item 4: raw HTML blocks inside list items and empty items follow item indentation and close on dedent", () => {
+  assert.equal(count("- <div>\n  [B](https://example.org/ZQG1)\n"), 0);
+  assert.equal(count("- <div>\n[B](https://example.org/ZQG2)\n"), 1);
+  assert.equal(count("- <!--\n\n  [B](https://example.org/ZQG3)\n"), 0);
+  assert.equal(count("- <!--\n\n[B](https://example.org/ZQG4)\n"), 1);
+  assert.equal(count("- <span>\n  [B](https://example.org/ZQG5)\n"), 0);
+  assert.equal(count("-\n  <div>\n  [B](https://example.org/ZQG6)\n"), 0);
+  assert.equal(count("- item\n  <div>\n  [B](https://example.org/ZQG7)\n"), 0);
+  assert.equal(count("- item\n<div>\n[B](https://example.org/ZQG8)\n"), 0);
+  assert.equal(count("- > <div>\n  > [B](https://example.org/ZQG9)\n"), 0);
+});
+
+test("item 4: type 7 closing and self-closing pre/script/style/textarea tags start blocks outside paragraphs", () => {
+  assert.equal(count("</pre>\n[B](https://example.org/ZQH1)\n"), 0);
+  assert.equal(count("<pre/>\n[B](https://example.org/ZQH2)\n"), 0);
+  assert.equal(count("</script>\n[B](https://example.org/ZQH3)\n"), 0);
+  assert.equal(count("---\n<span>\n[B](https://example.org/ZQH4)\n"), 0);
+  assert.equal(count("```\ncode\n```\n<span>\n[B](https://example.org/ZQH5)\n"), 0);
+  assert.equal(count("    indented\n<span>\n[B](https://example.org/ZQH6)\n"), 0);
+});
+
+test("item 4: no-html warns on non-standard closing tags, unclosed comments, and non-EOF openers inside containers and interrupting blocks", () => {
+  assert.equal(htmlStatus("> </div attr=1>\n"), "warn");
+  assert.equal(htmlStatus("> <!-- unclosed\n"), "warn");
+  assert.equal(htmlStatus("para\n<div\nfoo\n\nMore text.\n"), "warn");
+});
+
+test("item 4: R1 class 7, R5 embedded/blockquote openers, type 7 non-interruption, and HTML block linearity (control)", async () => {
+  // R1 class 7: lazy type-7 tags under container paragraphs keep 0.9.11 reading where commonmark.js and micromark disagree.
+  assert.match(
+    fullCheck("# Site\n\n> Summary.\n\n> quote\n</pre>\n<br>\n <![CDATA[\n\n## Docs\n\n- [z](https://e.com/z)\n", "sections").detail,
+    /^1 section/,
+  );
+  assert.equal(count("> quote para\n  </span>\n> [Q](https://example.org/ZQR9)\n"), 1);
+  // R5: tags inside PI/CDATA blocks and blockquote incomplete openers with ">" warn (matching 0.9.11, commonmark.js, micromark).
+  assert.equal(htmlStatus("> <?pi\n> <b>\n> ?>\n"), "warn");
+  assert.equal(htmlStatus("para\n<![CDATA[\n<b>\n]]>\n"), "warn");
+  assert.equal(htmlStatus("> <div\n> foo\n"), "warn");
+  // Deliberate non-warning cases: plain PI/CDATA without tags and EOF incomplete opener with no ">".
+  assert.equal(htmlStatus("> <?pi\n> text\n> ?>\n"), "pass");
+  assert.equal(htmlStatus("para\n<![CDATA[\ntext\n]]>\n"), "pass");
+  assert.equal(htmlStatus("> <div\n"), "pass");
+  assert.equal(count("para\n<span>\n[B](https://example.org/ZQI1)\n"), 1);
+  assert.equal(count("para\n</pre>\n[B](https://example.org/ZQI2)\n"), 1);
+  assert.equal(count("para\n<pre/>\n[B](https://example.org/ZQI3)\n"), 1);
+  assert.equal(count("[r]: https://example.org/ZQI4\n<span>\n[r]\n"), 1);
+  // Deliberate reading: a backtick pair across a raw HTML block stays a code span for no-html.
+  assert.equal(htmlStatus("`a\n<div>\nb`\n"), "pass");
+  // Linearity on repeated interrupting and nested HTML blocks.
+  const work = (body: string) => check(body);
+  for (const unit of ["x\n<div>\n\n", "- <div>\n\n", "> <!--\n\n", "<span a='x' b='y'>\n\n"]) {
+    await assertLinear(JSON.stringify(unit), work, head + unit.repeat(1000), head + unit.repeat(4000));
+  }
+});
+
+

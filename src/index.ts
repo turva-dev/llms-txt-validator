@@ -747,17 +747,44 @@ function codeSpanMask(text: string, lineBlocks: number[] = readBlocks(text.split
   return mask;
 }
 
-// CommonMark 0.31.2 block structure parser (Sections 2.2, 4.1-4.5, 4.7-4.8, 5.1-5.2, Appendix A).
+// CommonMark 0.31.2 block structure parser (Sections 2.2, 4.1-4.8, 5.1-5.2, Appendix A).
 // Reads container blocks (blockquotes and list items, nested arbitrarily) and leaf blocks (thematic
-// breaks, ATX and setext headings, indented and fenced code blocks, paragraphs, and link reference
-// definitions) in a single linear pass. Tab columns follow section 2.2 (stops every 4 columns, with
-// partial tab padding when a marker consumes part of a tab). Blank lines match open list items in
-// O(1) amortized time via the blockquote index stack, so deeply nested lists with many blank lines
-// stay linear. Raw HTML blocks are supplied via htmlMask (computed by htmlBlockLines).
+// breaks, ATX and setext headings, indented and fenced code blocks, raw HTML blocks of types 1-7,
+// paragraphs, and link reference definitions) in a single linear pass. Tab columns follow section 2.2
+// (stops every 4 columns, with partial tab padding when a marker consumes part of a tab). Blank
+// lines match open list items in O(1) amortized time via the blockquote index stack, so deeply
+// nested lists with many blank lines stay linear.
 const INLINE_HEADING = /#{1,6}(?:[ \t]|$)/y;
 const INLINE_UNDERLINE = /(?:=+|-+)[ \t]*$/y;
 const INLINE_MARKER = /(?:[-*+]|(\d{1,9})[.)])(?=[ \t]|$)/y;
 const INLINE_FENCE = /(`{3,})[^`]*$|(~{3,})/y;
+// HTML blocks of CommonMark 0.31.2 section 4.6: types 1 to 5 end at a plain case-insensitive
+// substring (CodeQL js/bad-tag-filter safe: type 2 ends at "-->" only, never "--!>"), while types
+// 6 and 7 end at a blank line. Types 1-6 can interrupt a paragraph; type 7 cannot.
+function hasRawEnd(s: string, ends: string[]): boolean { const t = s.toLowerCase(); return ends.some((e) => t.includes(e)); }
+const HTML_BLOCK_NAMES = "address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul";
+// Each entry: [startAtContent, endMarkers, startHtmlKind, contHtmlKind]
+// htmlKind: 0 = none, 1 = tag/comment block line (types 1, 2 continuation, 6, 7), 2 = type 2 comment opener, 3 = PI/decl/CDATA (types 3-5).
+const HTML_BLOCK_1_TO_5: [RegExp, string[], number, number][] = [
+  [/^<(?:pre|script|style|textarea)(?:[ \t>]|$)/i, ["</pre>", "</script>", "</style>", "</textarea>"], 1, 1],
+  [/^<!--/, ["-->"], 2, 1],
+  [/^<\?/, ["?>"], 3, 3],
+  [/^<!\[CDATA\[/, ["]]>"], 3, 3],
+  [/^<![A-Za-z]/, [">"], 3, 3],
+];
+const HTML_BLOCK_TYPE6 = new RegExp("^</?(?:" + HTML_BLOCK_NAMES + ")(?:[ \\t]|/?>|$)", "i");
+// Checked after type 1, so <pre>/<script>/<style>/<textarea> open tags match type 1 while
+// self-closing <pre/> or closing </pre> match type 7 (matching CommonMark 0.31.2 section 4.6).
+const HTML_BLOCK_TYPE7 = /^(?:<[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t]*=[ \t]*(?:[^ \t"'=<>`]+|'[^']*'|"[^"]*"))?)*[ \t]*\/?>|<\/[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$/i;
+// Keep top-level anchored forms for collectLinks paragraph-end detection.
+const RAW_HTML_BLOCKS: [RegExp, string[]][] = [
+  [/^ {0,3}<(?:pre|script|style|textarea)(?:[ \t>]|$)/i, ["</pre>", "</script>", "</style>", "</textarea>"]],
+  [/^ {0,3}<!--/, ["-->"]],
+  [/^ {0,3}<\?/, ["?>"]],
+  [/^ {0,3}<!\[CDATA\[/, ["]]>"]],
+  [/^ {0,3}<![A-Za-z]/, [">"]],
+];
+const HTML_TYPE6 = new RegExp("^ {0,3}</?(?:" + HTML_BLOCK_NAMES + ")(?:[ \\t]|/?>|$)", "i");
 // A Markdown blank line holds spaces and tabs only. trim() also removes no-break and ideographic spaces and other Unicode
 // white space, and each of those is text in CommonMark (S3, LV-16): every structure decision asks this instead.
 function isMdBlank(l: string): boolean {
@@ -812,6 +839,10 @@ interface ParsedBlocks {
   blocks: number[];
   code: boolean[];
   fenced: boolean[];
+  htmlLines: boolean[];
+  htmlKinds: Uint8Array;
+  htmlIds: Int32Array;
+  hasHtml: boolean;
   quotePrefixLen: number[];
   headings: ParsedHeading[];
   defs: Map<string, string>;
@@ -986,21 +1017,27 @@ type BlockContainer =
   | { kind: "list_item"; indent: number; empty: boolean; afterIndented?: 1 | 2 };
 interface ParaLine { idx: number; content: string; bracketOffset: number; }
 type BlockLeaf =
-  | { kind: "paragraph"; id: number; containerDepth: number; lines: ParaLine[] }
+  | { kind: "paragraph"; id: number; containerDepth: number; lines: ParaLine[]; lazyType7?: number }
   | { kind: "fenced"; char: string; len: number; containerDepth: number }
-  | { kind: "indented"; id: number; containerDepth: number };
+  | { kind: "indented"; id: number; containerDepth: number }
+  | { kind: "html"; ends: string[] | null; contKind: number; htmlId: number; containerDepth: number };
 
-function createBlockReader(htmlMask?: boolean[]): { feed: (line: string) => number; finish: () => ParsedBlocks } {
+function createBlockReader(htmlBlocks = false): { feed: (line: string) => number; finish: () => ParsedBlocks } {
   const blocks: number[] = [];
   const code: boolean[] = [];
   const fenced: boolean[] = [];
+  const htmlLines: boolean[] = [];
+  const htmlKindsList: number[] = [];
+  const htmlIdsList: number[] = [];
+  let hasHtml = false;
+  let nextHtmlId = 0;
   const quotePrefixLen: number[] = [];
   const defLines: boolean[] = [];
   const headings: ParsedHeading[] = [];
   const defs = new Map<string, string>();
   const defAt = new Set<number>();
 
-  // Line start offsets in the blanked linkText (where fenced and htmlMask lines have length 0),
+  // Line start offsets in the blanked linkText (where fenced and htmlLines have length 0),
   // updated as each line finishes so defAt offsets match linkText exactly.
   const lineStarts: number[] = [];
   let linkOff = 0;
@@ -1074,16 +1111,12 @@ function createBlockReader(htmlMask?: boolean[]): { feed: (line: string) => numb
     blocks.push(0);
     code.push(false);
     fenced.push(false);
+    htmlLines.push(false);
+    htmlKindsList.push(0);
+    htmlIdsList.push(0);
     quotePrefixLen.push(0);
     defLines.push(false);
     lineStarts.push(linkOff);
-    if (htmlMask && htmlMask[i]) {
-      closeLeaf();
-      truncateContainers(0);
-      blocks[i] = -1;
-      linkOff += 1;
-      return -1;
-    }
     const cur: LineCursor = { line, p: 0, col: 0, pad: 0 };
     let lastQuoteEndP = 0;
 
@@ -1138,6 +1171,15 @@ function createBlockReader(htmlMask?: boolean[]): { feed: (line: string) => numb
         linkOff += 1;
         return -1;
       }
+      if (leaf && leaf.kind === "html" && leaf.ends !== null && matched >= leaf.containerDepth) {
+        htmlLines[i] = true;
+        htmlKindsList[i] = leaf.contKind;
+        htmlIdsList[i] = leaf.htmlId;
+        if (lastQuoteEndP > 0) quotePrefixLen[i] = lastQuoteEndP;
+        blocks[i] = -1;
+        linkOff += 1;
+        return -1;
+      }
       closeLeaf();
       truncateContainers(matched);
       blocks[i] = ++nextId;
@@ -1157,6 +1199,24 @@ function createBlockReader(htmlMask?: boolean[]): { feed: (line: string) => numb
         }
         fenced[i] = true;
         blocks[i] = -1;
+        linkOff += 1;
+        return -1;
+      }
+      leaf = null;
+    }
+
+    // Step 2B2: open raw HTML block (CommonMark 4.6). Closing an enclosing container closes the HTML block.
+    if (leaf && leaf.kind === "html") {
+      if (matched >= leaf.containerDepth) {
+        htmlLines[i] = true;
+        htmlKindsList[i] = leaf.contKind;
+        htmlIdsList[i] = leaf.htmlId;
+        if (lastQuoteEndP > 0) quotePrefixLen[i] = lastQuoteEndP;
+        blocks[i] = -1;
+        markItemsNonEmpty();
+        if (leaf.ends !== null && hasRawEnd(line.slice(cur.p), leaf.ends)) {
+          leaf = null;
+        }
         linkOff += 1;
         return -1;
       }
@@ -1283,6 +1343,61 @@ function createBlockReader(htmlMask?: boolean[]): { feed: (line: string) => numb
         handled = true;
         break;
       }
+      // Raw HTML block opener (CommonMark 4.6): types 1-6 can interrupt a paragraph; type 7 cannot.
+      if (htmlBlocks && line[p] === "<") {
+        const rest = line.slice(p);
+        let startKind = 0;
+        let contKind = 1;
+        let ends: string[] | null = null;
+        let opened = false;
+        for (let r = 0; r < HTML_BLOCK_1_TO_5.length; r++) {
+          const [re, endList, sk, ck] = HTML_BLOCK_1_TO_5[r]!;
+          if (re.test(rest)) {
+            startKind = sk;
+            contKind = ck;
+            ends = endList;
+            opened = true;
+            break;
+          }
+        }
+        if (!opened && HTML_BLOCK_TYPE6.test(rest)) {
+          startKind = 1;
+          contKind = 1;
+          ends = null;
+          opened = true;
+        }
+        if (!opened && !(leaf && leaf.kind === "paragraph") && HTML_BLOCK_TYPE7.test(rest)) {
+          startKind = 1;
+          contKind = 1;
+          ends = null;
+          opened = true;
+        }
+        if (opened) {
+          // Where commonmark.js 0.31.2 and micromark 4.0.3 disagree (Class 7: a type 1-5 opener
+          // after two lazy type-7 lines under an open container paragraph), micromark opened a
+          // blank-line-terminated type 7 block on the second lazy line so the type 1-5 opener ends
+          // at the next blank line, matching 0.9.11 (including test/hardening.test.ts).
+          if (ends !== null && !hasRawEnd(rest, ends) && leaf && leaf.kind === "paragraph" && (leaf.lazyType7 ?? 0) >= 2 && matched < containers.length) {
+            ends = null;
+          }
+          closeLeaf();
+          indentedCodeDepth = -1;
+          truncateContainers(matched);
+          const hid = ++nextHtmlId;
+          htmlLines[i] = true;
+          htmlKindsList[i] = startKind;
+          htmlIdsList[i] = hid;
+          hasHtml = true;
+          if (lastQuoteEndP > 0) quotePrefixLen[i] = lastQuoteEndP;
+          blocks[i] = -1;
+          markItemsNonEmpty();
+          if (ends === null || !hasRawEnd(rest, ends)) {
+            leaf = { kind: "html", ends, contKind, htmlId: hid, containerDepth: containers.length };
+          }
+          handled = true;
+          break;
+        }
+      }
       // Setext heading underline (CommonMark 4.3): only when a paragraph is open at the exact same container depth.
       const afterIndSetextH1 =
         leaf && leaf.kind === "paragraph" && !allMatched && matched === 0 &&
@@ -1388,7 +1503,7 @@ function createBlockReader(htmlMask?: boolean[]): { feed: (line: string) => numb
     }
 
     if (handled) {
-      linkOff += (fenced[i] ? 0 : line.length) + 1;
+      linkOff += (fenced[i] || htmlLines[i] ? 0 : line.length) + 1;
       return blocks[i]!;
     }
 
@@ -1408,6 +1523,15 @@ function createBlockReader(htmlMask?: boolean[]): { feed: (line: string) => numb
     const content = restString(cur);
     const bracketOffset = line.indexOf("[", cur.p);
     if (leaf && leaf.kind === "paragraph") {
+      if (htmlBlocks && matched < containers.length) {
+        const lt7 = leaf.lazyType7 ?? 0;
+        if (lt7 < 2) {
+          const trimmed = line.slice(ind.nextP);
+          leaf.lazyType7 = ind.cols <= 3 && trimmed[0] === "<" && HTML_BLOCK_TYPE7.test(trimmed) ? lt7 + 1 : 0;
+        }
+      } else if (leaf.lazyType7) {
+        leaf.lazyType7 = 0;
+      }
       // Leading spaces/tabs on paragraph continuation lines are stripped per CommonMark 4.8.
       leaf.lines.push({ idx: i, content: content.replace(/^[ \t]+/, ""), bracketOffset });
       blocks[i] = leaf.id;
@@ -1430,32 +1554,44 @@ function createBlockReader(htmlMask?: boolean[]): { feed: (line: string) => numb
     feed,
     finish: () => {
       closeLeaf();
-      return { blocks, code, fenced, quotePrefixLen, headings, defs, defAt, defLines };
+      return {
+        blocks,
+        code,
+        fenced,
+        htmlLines,
+        htmlKinds: new Uint8Array(htmlKindsList),
+        htmlIds: new Int32Array(htmlIdsList),
+        hasHtml,
+        quotePrefixLen,
+        headings,
+        defs,
+        defAt,
+        defLines,
+      };
     },
   };
 }
 
-function parseBlocks(lines: string[], htmlMask?: boolean[]): ParsedBlocks {
-  const reader = createBlockReader(htmlMask);
+function parseBlocks(lines: string[], htmlBlocks = false): ParsedBlocks {
+  const reader = createBlockReader(htmlBlocks);
   for (let i = 0; i < lines.length; i++) reader.feed(lines[i]!);
   return reader.finish();
 }
 
 function inlineBlockReader(): (line: string) => number {
-  const reader = createBlockReader();
+  const reader = createBlockReader(false);
   return (line) => reader.feed(line);
 }
 
 function readBlocks(lines: string[]): number[] {
-  return parseBlocks(lines).blocks;
+  return parseBlocks(lines, false).blocks;
 }
 
 // Link reference definitions, "[label]: target", extracted through the CommonMark 0.31.2 block
 // parser (section 4.7). Kept as a thin wrapper for callers that pass raw text directly.
-function collectLinkDefinitions(text: string, lineBlocks?: number[], defAt?: Set<number>, defLines?: boolean[]): Map<string, string> {
+function collectLinkDefinitions(text: string, _lineBlocks?: number[], defAt?: Set<number>, defLines?: boolean[]): Map<string, string> {
   const lines = text.split("\n");
-  const htmlMask = lineBlocks ? lines.map((l, i) => l === "" && lineBlocks[i]! < 0) : undefined;
-  const parsed = parseBlocks(lines, htmlMask);
+  const parsed = parseBlocks(lines, true);
   if (defAt) for (const at of parsed.defAt) defAt.add(at);
   if (defLines) for (let i = 0; i < parsed.defLines.length; i++) if (parsed.defLines[i]) defLines[i] = true;
   return parsed.defs;
@@ -1983,138 +2119,6 @@ function quoteHasText(line: string): boolean {
   }
 }
 
-// HTML blocks of CommonMark types 1 to 5 end at a marker, not at a blank line. The end markers are plain substrings matched case-insensitively, as CommonMark defines them, and not a tag regexp (CodeQL js/bad-tag-filter): type 2 ends at "-->" only, never at "--!>".
-// Entry is [start, ends]: </pre>, </script>, </style>, </textarea> after <pre> and kin, "-->" after "<!--", "?>" after "<?", "]]>" after "<![CDATA[", ">" after "<!X"; the marker is looked for on the whole opener line, as CommonMark does, so "<!-->", "<!--->" and "<?>" open and close on that line.
-function hasRawEnd(s: string, ends: string[]): boolean { const t = s.toLowerCase(); return ends.some((e) => t.includes(e)); }
-const RAW_HTML_BLOCKS: [RegExp, string[]][] = [
-  [/^ {0,3}<(?:pre|script|style|textarea)(?:[ \t>]|$)/i, ['</pre>', '</script>', '</style>', '</textarea>']],
-  [/^ {0,3}<!--/, ['-->']],
-  [/^ {0,3}<\?/, ['?>']],
-  [/^ {0,3}<!\[CDATA\[/, [']]>']],
-  [/^ {0,3}<![A-Za-z]/, ['>']]
-];
-// The lines of raw HTML blocks, by the start conditions of CommonMark: types 1 to 5 end at their marker (RAW_HTML_BLOCKS), type
-// 6 (a block-level tag name) and type 7 (a complete tag alone on a line, which cannot interrupt a paragraph) end at a blank line.
-// The lines of a block hold no Markdown, so the links and definitions are read from a text where they are blank,
-// while the no-html check still reads them. A block is read only where its start is certain (see htmlBlockLines).
-const HTML_BLOCK_NAMES = "address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul";
-const HTML_TYPE6 = new RegExp("^ {0,3}</?(?:" + HTML_BLOCK_NAMES + ")(?:[ \\t]|/?>|$)", "i");
-const HTML_TYPE7 = /^ {0,3}(?:<(?!(?:pre|script|style|textarea)(?![A-Za-z0-9-]))[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t]*=[ \t]*(?:[^ \t"'=<>`]+|'[^']*'|"[^"]*"))?)*[ \t]*\/?>|<\/(?!(?:pre|script|style|textarea)(?![A-Za-z0-9-]))[A-Za-z][A-Za-z0-9-]*[ \t]*>)[ \t]*$/i;
-// The columns a line is indented by, a tab going to the next multiple of four.
-function indentColumns(l: string): number {
-  let col = 0;
-  for (let p = 0; p < l.length; p++) {
-    if (l[p] === " ") col++;
-    else if (l[p] === "\t") col += 4 - (col % 4);
-    else break;
-  }
-  return col;
-}
-// The content offset (in columns) of the list item that a line opens, or 0 when it opens none: a bullet or an ordinary number
-// marker followed by a space, a tab or the end of the line, and not a thematic break. One to four spaces after the marker
-// belong to the offset, and five or more, or none, leave it at marker width plus one.
-function listItemOffset(l: string, col: number): number {
-  const m = /^[ \t]*([-*+]|\d{1,9}[.)])([ \t]*)/.exec(l);
-  if (!m) return 0;
-  const after = l.slice(m[0].length);
-  if (m[2]! === "" && after !== "") return 0;
-  if (/^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(l)) return 0;
-  const gap = m[2]!.replace(/\t/g, "    ").length;
-  return col + m[1]!.length + (after === "" || gap > 4 ? 1 : gap);
-}
-// A raw HTML block is read only where its start is certain. The opener line is the first line, or follows a blank line or an
-// ATX heading that itself stood at such a place, is indented at most three columns and is outside every open list item.
-// Directly under a paragraph line, a quote line, a list item line or another HTML line a CommonMark reader may take the line
-// as a lazy continuation, as part of an item or as the start of a block, and the answer depends on rules that are not followed
-// here, so nothing is masked there and the lines keep the reading they have without this function. An item counts as open from
-// its marker line until a line after a blank line is indented less than its content offset; a line that follows text and is
-// indented less may be a lazy continuation, so it drops nothing and the item stays on the list, which only ever hides less. A
-// block ends as CommonMark says for its type. An opener of type 1 to 5 in an uncertain place may still be a block that runs on
-// over blank lines up to its end marker, so no opener is read after it until that marker has been seen, or for good when it
-// never comes.
-// A limit that follows from this, on purpose (S76 of the outside read of 2026-12-08, 0.9.11): a raw HTML block directly under
-// a paragraph line is not read as a block, so a heading-like line inside it is not masked in the search for a late summary.
-// It ends that search, and the warning then carries no line number. The same shape after a blank line keeps the number (0.9.10).
-interface HtmlBlockInfo {
-  lines: boolean[];
-  // 0 = none, 1 = tag/comment block line (types 1, 2 continuation, 6, 7), 2 = type 2 comment opener ("<!--"),
-  // 3 = PI / declaration / CDATA block line (types 3, 4, 5).
-  kinds: Uint8Array;
-  // Positive id shared by lines of one raw HTML block, 0 outside HTML blocks.
-  ids: Int32Array;
-}
-function htmlBlockInfo(lines: string[], blocks: number[]): HtmlBlockInfo {
-  const out = new Array<boolean>(lines.length).fill(false);
-  const kinds = new Uint8Array(lines.length);
-  const ids = new Int32Array(lines.length);
-  let open = false, ends: string[] | null = null, openKind = 1, openId = 0, nextId = 0;
-  // The end markers of an opener that was left unread, while its end has not been seen.
-  let pending: string[] | null = null;
-  // The content offsets of the list items that may be open above the line.
-  const items: number[] = [];
-  // True when a block can start at the line for certain: at the start, after a blank line, after such a heading.
-  let clean: boolean = true;
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i]!;
-    const here: boolean = clean;
-    clean = false;
-    if (open) {
-      if (ends === null) {
-        if (isMdBlank(l)) { open = false; clean = true; }
-        else { out[i] = true; kinds[i] = openKind; ids[i] = openId; }
-        continue;
-      }
-      out[i] = true;
-      kinds[i] = openKind;
-      ids[i] = openId;
-      if (hasRawEnd(l, ends)) open = false;
-      continue;
-    }
-    if (blocks[i]! < 0) continue;
-    if (isMdBlank(l)) { clean = true; continue; }
-    const col = indentColumns(l);
-    if (here) while (items.length > 0 && col < items[items.length - 1]!) items.pop();
-    const offset = listItemOffset(l, col);
-    if (offset > 0) items.push(offset);
-    if (pending !== null) { if (hasRawEnd(l, pending)) pending = null; continue; }
-    if (offset > 0) continue;
-    clean = here && /^ {0,3}#{1,6}(?:[ \t]|$)/.test(l);
-    const certain = here && items.length === 0;
-    let matched = false;
-    for (let r = 0; r < RAW_HTML_BLOCKS.length; r++) {
-      const [start, end] = RAW_HTML_BLOCKS[r]!;
-      const m = start.exec(l);
-      if (!m) continue;
-      matched = true;
-      const closed = hasRawEnd(l, end);
-      if (certain) {
-        const id = ++nextId;
-        // r === 0: type 1 (<pre|script|style|textarea>); r === 1: type 2 (<!--); r >= 2: types 3-5 (PI/CDATA/decl).
-        const startKind = r === 1 ? 2 : r >= 2 ? 3 : 1;
-        const contKind = r >= 2 ? 3 : 1;
-        out[i] = true;
-        kinds[i] = startKind;
-        ids[i] = id;
-        if (!closed) { open = true; ends = end; openKind = contKind; openId = id; }
-      } else if (!closed) {
-        pending = end;
-      }
-      break;
-    }
-    if (matched) continue;
-    if (certain && (HTML_TYPE6.test(l) || HTML_TYPE7.test(l))) {
-      const id = ++nextId;
-      out[i] = true;
-      kinds[i] = 1;
-      ids[i] = id;
-      open = true;
-      ends = null;
-      openKind = 1;
-      openId = id;
-    }
-  }
-  return { lines: out, kinds, ids };
-}
 // Code is not markup (Tek-730, 2026-10-31). Before the HTML check reads the file, every character
 // of an inline code span, every backslash-escaped angle bracket outside raw HTML blocks, every line
 // of a parsed link reference definition (CommonMark 4.7), and every destination/title span of a
@@ -2398,14 +2402,16 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
     add("content-type", "warn", "Response is plain text", "content-type is " + cut(ct.split(";")[0] || "missing", 120) + ", text/plain or text/markdown is the convention");
   }
   const lines = text.split("\n");
-  // Parse CommonMark 0.31.2 block structure once and reuse across title, summary, sections, and links.
-  const baseBlocks = parseBlocks(lines);
+  // Parse CommonMark 0.31.2 block structure (including section 4.6 raw HTML blocks) once.
+  // When raw HTML blocks are present, also compute baseBlocks without HTML blocks so a backtick
+  // pair across a raw HTML block stays a code span for no-html (deliberate reading).
+  const linkParsed = parseBlocks(lines, true);
+  const htmlLine = linkParsed.htmlLines;
+  const htmlKinds = linkParsed.htmlKinds;
+  const htmlIds = linkParsed.htmlIds;
+  const hasHtml = linkParsed.hasHtml;
+  const baseBlocks = hasHtml ? parseBlocks(lines, false) : linkParsed;
   const lineBlocks = baseBlocks.blocks;
-  const fenced = baseBlocks.fenced;
-  const htmlInfo = htmlBlockInfo(lines, lineBlocks);
-  const htmlLine = htmlInfo.lines;
-  const hasHtml = htmlLine.some(Boolean);
-  const linkParsed = hasHtml ? parseBlocks(lines, htmlLine) : baseBlocks;
   const codeLine = linkParsed.code;
   const linkFenced = linkParsed.fenced;
   const h2Mask = linkFenced.map((f, i) => f || htmlLine[i]!);
@@ -2500,16 +2506,13 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
       : "the blockquote at line " + (late + 1) + " comes after other text, and the format places the summary directly after the title");
   }
   // Lines seen by no-html: fenced code and indented code outside raw HTML blocks (CommonMark 4.4)
-  // are blanked; blockquote markers outside raw HTML blocks are replaced with equal-length spaces
-  // so tags split across quote lines stay intact. PI/declaration/CDATA blocks stay visible so
-  // embedded tags still warn while plain "<?...?>"/"<!DOCTYPE ...>"/"<![CDATA[text]]>" pass.
+  // are blanked; blockquote markers are replaced with equal-length spaces so split tags stay intact
+  // and quote ">" never acts as a closing ">". PI/declaration/CDATA blocks (types 3-5) stay visible
+  // so embedded tags still warn while plain "<?...?>"/"<!DOCTYPE ...>"/"<![CDATA[text]]>" pass.
   const proseLines = lines.map((l, i) => {
-    if (fenced[i] || (baseBlocks.code[i] && !htmlLine[i])) return "";
-    if (!htmlLine[i]) {
-      const q = baseBlocks.quotePrefixLen[i]!;
-      if (q > 0) return " ".repeat(q) + l.slice(q);
-    }
-    return l;
+    if (linkFenced[i] || (codeLine[i] && !htmlLine[i])) return "";
+    const q = linkParsed.quotePrefixLen[i]!;
+    return q > 0 ? " ".repeat(q) + l.slice(q) : l;
   });
   const proseText = proseLines.join("\n");
   // Strip blockquote markers (replaced with equal-length spaces to preserve 1:1 character offsets)
@@ -2748,19 +2751,19 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
       ]);
     }
   }
-  const htmlScan = blankCodeForHtml(proseText, lineBlocks, defLines, proseTargetSpans, htmlInfo.ids);
+  const htmlScan = blankCodeForHtml(proseText, lineBlocks, defLines, proseTargetSpans, htmlIds);
   const scanLines = htmlScan.split("\n");
   let lastNonBlankLine = lines.length - 1;
   while (lastNonBlankLine >= 0 && isMdBlank(lines[lastNonBlankLine]!)) lastNonBlankLine--;
   let foundHtml = false;
   for (let i = 0; i < scanLines.length; ) {
     if (proseLines[i] === "") { i++; continue; }
-    const hid = htmlInfo.ids[i]!;
-    const key = hid > 0 ? -hid : lineBlocks[i]!;
+    const hid = htmlIds[i]!;
+    const key = hid > 0 ? -hid : linkBlocks[i]!;
     let j = i + 1;
     while (j < scanLines.length && proseLines[j] !== "") {
-      const jhid = htmlInfo.ids[j]!;
-      const jkey = jhid > 0 ? -jhid : lineBlocks[j]!;
+      const jhid = htmlIds[j]!;
+      const jkey = jhid > 0 ? -jhid : linkBlocks[j]!;
       if (jkey !== key) break;
       j++;
     }
@@ -2768,11 +2771,11 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
     // unclosed at EOF, and a type 1/6/7 opener whose "<" was not masked by a code span warns
     // unless it is still open at EOF with no ">" anywhere in its raw lines (deliberate Tek-560/K2
     // reading for an incomplete tag at EOF such as '<div class="x"').
-    if (htmlInfo.kinds[i] === 2 && scanLines[i]!.includes("<!--")) {
+    if (htmlKinds[i] === 2 && scanLines[i]!.includes("<!--")) {
       foundHtml = true;
       break;
     }
-    if (htmlInfo.kinds[i] === 1 && (i === 0 || htmlInfo.ids[i - 1] !== hid)) {
+    if (htmlKinds[i] === 1 && (i === 0 || htmlIds[i - 1] !== hid)) {
       const openLt = proseLines[i]!.indexOf("<");
       if (openLt !== -1 && scanLines[i]![openLt] === "<") {
         const atEof = j - 1 >= lastNonBlankLine;
