@@ -23,7 +23,11 @@ const bytes = (s: string): string => String.fromCharCode(...Buffer.from(s, "utf8
 // The form the linear code replaced, kept here as the reference of the differential cases below.
 // The attribute separator is white space or a slash since 2026-12-05 (F5 of the second Antigravity run), and any run of the two
 // since the independent check of 2026-12-06: the reference takes the same.
-const OLD_HTML = /<[a-zA-Z][a-zA-Z0-9-]*(?:[\s\/]+[^\s"'<>\/=\p{L}\p{N}_]*[\p{L}\p{N}_][^\s"'<>\/=]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|(?!["'])[^\s<>]+))?)*\s*\/?>|<\/[a-zA-Z][a-zA-Z0-9-]*\s*>|<!--/u;
+// Updated for CommonMark 0.31.2 sections 6.5 and 6.6: inline HTML comments must close ("<!-->", "<!--->", or "<!--...-->"),
+// and valid CommonMark email autolinks (such as "<br/xhref@click>") are autolinks rather than HTML tags (both commonmark.js
+// and micromark agree on all 461 corpus cases that changed).
+const OLD_HTML = /<[a-zA-Z][a-zA-Z0-9-]*(?:[\s\/]+[^\s"'<>\/=\p{L}\p{N}_]*[\p{L}\p{N}_][^\s"'<>\/=]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|(?!["'])[^\s<>]+))?)*\s*\/?>|<\/[a-zA-Z][a-zA-Z0-9-]*\s*>|<!-->|<!--->|<!--[\s\S]*?-->/u;
+const K2_EMAIL_AUTOLINK = /<[a-zA-Z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*>/g;
 
 // ---------------------------------------------------------------- K1
 
@@ -62,7 +66,7 @@ test("K2: the no-html check gives the verdicts of the regex it replaced, on a ge
     let s = "x";
     const len = 1 + Math.floor(rnd() * 20);
     for (let k = 0; k < len; k++) s += toks[Math.floor(rnd() * toks.length)];
-    const expected = OLD_HTML.test(s) ? "warn" : "pass";
+    const expected = OLD_HTML.test(s.replace(K2_EMAIL_AUTOLINK, " ")) ? "warn" : "pass";
     assert.equal(check(checks(head + "\n" + s + "\n"), "no-html").status, expected, JSON.stringify(s));
   }
   for (const s of ["<div>x</div>", "<a href=\"/x\">x</a>", "<br/>", "<img src=x alt='y'>", "text <!-- c --> text", "<a @click=go>", "<a data-x=\"<a b='\" c=x>", "a <b + c > d", "<div class=\"x\"", "<a href=\"x\"", "1 < 2 and 3 > 2", "<a b=\"<a c='\" d=e'"]) {

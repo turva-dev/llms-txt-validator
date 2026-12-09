@@ -227,8 +227,13 @@ test("Tek-564: a setext second H1 ends the section before it, like an ATX one", 
   assert.match(sectionsOf(noList).detail, /but no file list under any of them/);
 });
 
-test("Tek-564: the limits stay, a multi-line setext heading and setext text that starts with # are not an H1", () => {
-  for (const extra of ["Line one\nSecond title\n============\n", "#Second title\n============\n", "- item\nSecond title\n============\n", "> quote\nSecond title\n============\n"]) {
+test("Tek-564: CommonMark multi-line and leading-hash setext H1s warn while list and quote continuations stay non-H1", () => {
+  for (const extra of ["Line one\nSecond title\n============\n", "#Second title\n============\n"]) {
+    const s = sectionsOf(base + "\n" + extra);
+    assert.equal(s.status, "warn", extra);
+    assert.match(s.detail, /out of place/, extra);
+  }
+  for (const extra of ["- item\nSecond title\n============\n", "> quote\nSecond title\n============\n"]) {
     const s = sectionsOf(base + "\n" + extra);
     assert.equal(s.status, "pass", extra);
     assert.ok(!/out of place/.test(s.detail), extra);
@@ -278,25 +283,29 @@ test("Tek-565: a second H1 after an indented code line warns like the ATX form, 
   }
 });
 
-test("Tek-565: a four-space line inside a paragraph or a list item is not indented code", () => {
-  // Paragraph continuation: the accepted Tek-564 limit stays.
+test("Tek-565: a four-space line inside a paragraph continues a CommonMark multi-line setext H1, while list, quote, and HTML blocks stay non-H1", () => {
+  // Paragraph continuation: under CommonMark 4.3, a four-space line continues the paragraph and "==="
+  // turns the whole three-line paragraph (starting at line 5) into a second H1.
   const para = "# Site\n\n> Summary\n\nPara text\n    continued\nTitle\n===\n\n## Docs\n- [Doc](https://turva.dev)\n";
   const s = sectionsOf(para);
-  assert.equal(s.status, "pass");
-  assert.ok(!/out of place/.test(s.detail));
-  assert.equal(summarizeChecks(validateLlmsTxt(good(para))), "valid");
+  assert.equal(s.status, "warn");
+  assert.match(s.detail, /heading at line 5 is out of place/);
+  assert.equal(summarizeChecks(validateLlmsTxt(good(para))), "valid with warnings");
   // A list item keeps its blank and indented lines, so "    code" there is a continuation paragraph.
   const list = base + "\n    code\nTitle\n===\n";
   const l = sectionsOf(list);
   assert.equal(l.status, "pass");
   assert.ok(!/out of place/.test(l.detail));
-  // Inside a block quote (lazy continuation), an HTML block or after a link reference definition an
-  // indented line continues the block, so the old reading stays until the next blank line.
-  for (const extra of ["> quote\nTitle\n===\n    code\nTitle\n===", "> quote\nTitle\n===\n\tcode\nTitle\n===", "> quote\nTitle\n===\n    - sub\nTitle\n===", "<div>\n---\n\tcode\nTitle\n===", "[a]: https://example.com/x\n===\n    code\nTitle\n==="]) {
+  // Inside a block quote (lazy continuation) or an HTML block, "===" is not a top-level setext H1.
+  for (const extra of ["> quote\nTitle\n===\n    code\nTitle\n===", "> quote\nTitle\n===\n\tcode\nTitle\n===", "> quote\nTitle\n===\n    - sub\nTitle\n===", "<div>\n---\n\tcode\nTitle\n==="]) {
     const q = sectionsOf(base + "\n" + extra);
     assert.equal(q.status, "pass", extra);
     assert.ok(!/out of place/.test(q.detail), extra);
   }
+  // After a link reference definition, "===" starts a new paragraph whose continuation lines become a CommonMark setext H1.
+  const afterDef = sectionsOf(base + "\n[a]: https://example.com/x\n===\n    code\nTitle\n===");
+  assert.equal(afterDef.status, "warn");
+  assert.match(afterDef.detail, /out of place/);
   // An HTML block of type 1 to 5 runs past blank lines to its end marker.
   for (const extra of ["# T\n\n## Docs\n- [Doc](https://turva.dev)\n\n<!-- a\n\n    b\nTitle\n===\n-->\n", "# T\n\n## Docs\n- [Doc](https://turva.dev)\n\n<pre>\n\n    x\nTitle\n===\n</pre>\n"]) {
     const q = sectionsOf(extra);
@@ -304,7 +313,7 @@ test("Tek-565: a four-space line inside a paragraph or a list item is not indent
   }
 });
 
-test("CLI: --strict exits 1 for a second H1 after an indented code line and 0 for a clean file (Tek-565)", () => {
+test("CLI: --strict exits 1 for a second H1 after an indented code line or multi-line setext H1 and 0 for a clean file (Tek-565)", () => {
   const mock = new URL("fixtures/mock-llms-txt.js", import.meta.url).href;
   const run = (body: string, ...flags: string[]) => spawnSync(process.execPath, ["--import", mock, cli, "example.com", ...flags], { encoding: "utf8", env: { ...process.env, LLMS_TXT_BODY: body } });
   for (const name of ["f2", "f5"]) {
@@ -312,7 +321,8 @@ test("CLI: --strict exits 1 for a second H1 after an indented code line and 0 fo
     assert.equal(run(w46[name]![0]).status, 0, name);
   }
   const para = "# Site\n\n> Summary\n\nPara text\n    continued\nTitle\n===\n\n## Docs\n- [Doc](https://turva.dev)\n";
-  assert.equal(run(para, "--strict").status, 0);
+  assert.equal(run(para, "--strict").status, 1);
+  assert.equal(run(base + "\n    code\nTitle\n===\n", "--strict").status, 0);
 });
 
 // Tek-745 K10b (0.5.1): the home page is read up to 256 KiB. A page cut inside a long comment or script reaches

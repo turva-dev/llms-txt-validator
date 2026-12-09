@@ -59,8 +59,8 @@ test("W30 F1: what stays outside the H2 reading", () => {
   assert.match(detail(breakOnly, "sections"), /no H2 sections found/);
   // Two breaks in a row are not a setext heading with the text "---".
   assert.match(detail(head + "\n---\n---\n\n" + link, "sections"), /no H2 sections found/);
-  // Text that follows other text without a blank line is a multi-line paragraph, not a one-line heading.
-  assert.match(detail(head + "Intro\nLinks\n-----\n\n" + link, "sections"), /no H2 sections found/);
+  // Under CommonMark 4.3, a multi-line paragraph underlined with hyphens is a setext H2.
+  assert.match(detail(head + "Intro\nLinks\n-----\n\n" + link, "sections"), /^1 section, 1 carrying a file list/);
   // Inside a fence, in both ATX and setext form.
   const fencedAtx = head + "```\n##\tLinks\n```\n\n" + link;
   assert.match(detail(fencedAtx, "sections"), /no H2 sections found/);
@@ -74,9 +74,9 @@ test("W30 F1: what stays outside the H2 reading", () => {
   assert.match(detail(head + "> Links\n-----\n\n" + link, "sections"), /no H2 sections found/);
 });
 
-test("W30 F1: a setext line with a leading hash is still not an H1 or an H2", () => {
+test("W30 F1: a setext line with a leading hash without space is paragraph text and forms an H1 or H2 in CommonMark", () => {
   const h1 = "#Project\n===\n\n> Summary\n\n## Docs\n\n" + link;
-  assert.equal(status(h1, "h1-title"), "fail");
+  assert.equal(status(h1, "h1-title"), "pass");
   const h2 = head + "#Docs\n-----\n\n" + link;
-  assert.match(detail(h2, "sections"), /no H2 sections found/);
+  assert.match(detail(h2, "sections"), /^1 section, 1 carrying a file list/);
 });
