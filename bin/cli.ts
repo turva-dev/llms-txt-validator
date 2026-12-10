@@ -60,8 +60,12 @@ const unknown = flags.find((f) => !KNOWN.has(f));
 // most 40 characters in all, with a note when the rest of the argument is left out. A target
 // typed with a leading dash, as in -u:password@example.com, is read as an option, and up to 0.8.2 its first 40
 // characters, user information included, were repeated in the error (n9, independent rerun 2026-11-22).
+// A name that runs straight into an @ is the user part of an address, as in -sk-token-123456@example.com, and is not
+// repeated either (0.10.4, F-39f6b9f8f6 of the security audit of 2026-12-10).
 if (unknown) {
-  const name = /^-+[A-Za-z0-9-]*/.exec(unknown)![0].slice(0, 40);
+  const whole = /^-+[A-Za-z0-9-]*/.exec(unknown)![0];
+  if (unknown.charAt(whole.length) === "@") fail("unknown option (the argument is not shown)");
+  const name = whole.slice(0, 40);
   fail("unknown option " + JSON.stringify(name) + (name === unknown ? "" : " (the rest of the argument is not shown)"));
 }
 if (targets.length === 0 || targets[0]!.trim() === "") fail("no domain or URL given");

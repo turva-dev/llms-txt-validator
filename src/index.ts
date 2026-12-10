@@ -510,7 +510,10 @@ export function maskTypedTarget(raw: string): string {
   const shown = cleanSiteText(maskLocation(cleaned));
   // The cleaned input is tested as well as the masked text: "/user:secret?q=1@example.com" is masked to
   // "/user:secret?***", which holds no @ any more (V3 of the Antigravity run, 2026-12-05).
-  return (shown.includes("@") || cleaned.includes("@")) && /^\/(?!\/)/.test(shown) ? "/***" : shown;
+  // A single backslash reads as the same path start (0.10.4, X-0286d20a74 of the security audit of 2026-12-10): up to
+  // 0.10.3 "\user:pa/ss@example.com" was echoed whole in the error's target field. Two of them, or a backslash and a
+  // slash, start an authority, which maskLocation masks.
+  return (shown.includes("@") || cleaned.includes("@")) && (/^\/(?!\/)/.test(shown) || /^\\(?![\/\\])/.test(shown)) ? "/***" : shown;
 }
 
 export function isValidPublicHost(host: string | null | undefined): boolean {

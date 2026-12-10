@@ -1,5 +1,13 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.4 (2026-12-10)
+Two error messages repeated part of a command-line argument that can hold a password. An outside security audit of 0.10.3 found both.
+
+- A target that starts with a single backslash and holds an `@`, such as `\user:secret@example.com`, was repeated whole in the `target` field of an error report. It is now shown as `/***`, like a target that starts with a single slash.
+- An unknown option whose name runs straight into an `@`, as in `-sk-token@example.com`, was named in the error. The error now reads `unknown option (the argument is not shown)`.
+
+No check result or exit code changed from 0.10.3. Only the text of these two errors changed. A differential run over the inputs of the package's 558 tests, 6 752 calls, found no difference in any check. Among 400 000 random targets, every change turned a shown value into `/***`.
+
 ## 0.10.3 (2026-12-10)
 The CommonMark block reader took time proportional to the square of the nesting depth. A line under many nested list items made it re-measure the same indent for every open container. A 256 KB file of deeply nested items took seconds. On the old code a reader pass took about 7 s at 64 000 nested items, and the validator can run the reader twice.
 
