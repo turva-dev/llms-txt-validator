@@ -1,5 +1,18 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.2 (2026-12-10)
+This release corrects the documentation after an outside documentation read. No check result, output format or exit code changed from 0.10.1.
+
+- The README lists the `id` of every check, says that `input-path` comes first, and says which stream an error goes to in text mode and with `--json`.
+- The README says again that a link in a four-space indented code block counts, and it no longer says that docs/parsing.md lists every case where the validator differs from CommonMark.
+- docs/parsing.md names the prefix that makes a body an HTML page, the two forms the sections check reads as list items where CommonMark does not, the exact limit of the no-HTML check for a tag still open at the end of the file, and that a reference label has no 999-character limit.
+- The README and docs/parsing.md give the indented code that check 8 skips. The README also gives the tab that check 6 reads after a dash or a bullet, the position of the `Base URL:` line, which limit the discovery text names, and that the home page is still read after an HTML response.
+- Check 6 is described more exactly: only the first `Base URL:` line is read, a link entry in an indented code block is read too, and a target needs `http://` or `https://`, in any letter case, and a host.
+- Other sentences are reworded to match the code: the masking of addresses in the README, the host check that `fetchLlmsTxt` runs before it reads the options, a backslash at the end of a label line, the warning for a file whose only lists sit in quotes, which is about the whole file and not one section, and the first sentence of the discovery limits.
+- docs/output-masking.md gives the 40-character limit on a named unknown option, the single display of a repeated query key and the 120-character cut of an address that a host check message repeats.
+- The README says where the npm version page shows the attestation's commit, as SECURITY.md already did.
+- Code comments in `src/index.ts` and `bin/cli.ts` now match what the code does.
+
 ## 0.10.1 (2026-12-09)
 The README is shorter: the exact masking and character-cleaning rules moved word for word to `docs/output-masking.md`, and the full check table and the Markdown reading rules moved to `docs/parsing.md`. It keeps a summary of each and links to both. No code changed, and the checks, the output and the exit codes are the same as in 0.10.0.
 

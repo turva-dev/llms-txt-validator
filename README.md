@@ -82,11 +82,11 @@ The two discovery checks return `pass` or `info` and never change the summary or
 npx --yes turva-llms-txt-validator example.com --json --strict
 ```
 
-A completed validation returns `{ target, summary, checks }`, where `target` is `https://<host>/llms.txt`. Each check contains `{ id, status, label, detail }`. Read `id` and `status` in a script, because the wording of `detail` can change between versions. The `input-path` check also carries `value`, the ignored path cut to 120 characters.
+A completed validation returns `{ target, summary, checks }`, where `target` is `https://<host>/llms.txt`. Each check contains `{ id, status, label, detail }`. Read `id` and `status` in a script, because the wording of `detail` can change between versions. The `id` values of checks 1 to 8 are `http-status`, `content-type`, `h1-title`, `summary`, `sections`, `links`, `size` and `no-html`, in that order, and those of checks 9 and 10 are `v2-describedby` and `v2-markdown-alternate`, numbered as in the check tables below. A path given with the domain adds the check `input-path` first, with `value`, the ignored path cut to 120 characters.
 
-An invalid domain or a failed fetch returns `{ "error": "...", "target": "..." }` and exits with code `2`. A network error adds `code` when the error carries one, such as `EAI_AGAIN`. An unknown option, a second domain or a missing domain returns `{ "error": "..." }` with no target and also exits with code `2`. `--help` and `--version` win over argument errors, also with `--json`.
+An invalid domain or a failed fetch returns `{ "error": "...", "target": "..." }` and exits with code `2`. A network error adds `code` when the error carries one, such as `EAI_AGAIN`. An unknown option, a second domain or a missing domain returns `{ "error": "..." }` with no target and also exits with code `2`. `--help` and `--version` win over argument errors and print plain text, also with `--json`. With `--json` every error goes to stdout and nothing goes to stderr. Without it an error goes to stderr.
 
-Text quoted from the checked site and the addresses in a result or an error are cleaned before they are shown. Control, bidirectional and invisible characters are removed from the `detail` text and from addresses, and an address that can carry a user name, a password or a query value is masked with `***`. [docs/output-masking.md](https://github.com/turva-dev/llms-txt-validator/blob/main/docs/output-masking.md) lists every rule with examples.
+Text quoted from the checked site and the addresses in a result or an error are cleaned before they are shown. Control, bidirectional and invisible characters are removed from the `detail` text and from addresses, and an address loses its user name and password and shows each query value as `***`, or shows only `***` where a URL parser and a person could read it differently. [docs/output-masking.md](https://github.com/turva-dev/llms-txt-validator/blob/main/docs/output-masking.md) lists every rule with examples.
 
 ## What it checks
 
@@ -99,19 +99,19 @@ Text quoted from the checked site and the addresses in a result or an error are 
 | 3 | First non-empty line is a Markdown H1, written `# Title` or as paragraph text underlined with `=` | Missing H1, a title indented as a code block, or an H1 with no text | none |
 | 4 | Blockquote summary follows the title | none | Missing or empty summary, or a blockquote after other text before the first H2 |
 | 5 | H2 sections group the content | none | No H2 sections, no section with a Markdown link list, or a second H1 |
-| 6 | Markdown links have names and HTTP or HTTPS targets, absolute or relative | none | Missing links, empty names, an invalid `Base URL:` line, a target with a scheme other than HTTP or HTTPS, or a list line under an H2 that looks like a link entry but is not a Markdown link or that opens with an en dash, an em dash or a bullet and then a space and an opening bracket, instead of a list marker |
+| 6 | Markdown links have names and HTTP or HTTPS targets, absolute or relative | none | Missing links, empty names, an invalid `Base URL:` line, a target with a scheme that is not written as `http://` or `https://`, in any letter case, and a host, or a list line under an H2 that looks like a link entry but is not a Markdown link or that opens with an en dash, an em dash or a bullet and then a space or a tab and an opening bracket, instead of a list marker |
 | 7 | File is small enough to read cheaply | none | Over 50 KiB, which is 51,200 bytes, or truncated at the 256 KiB read limit |
-| 8 | File contains no HTML markup | none | A complete HTML tag or a closed HTML comment in the prose, a comment that starts a line, or a block opener such as `<div` left without `>` before more content. Code spans, fenced code, escaped angle brackets and autolinks are not read |
+| 8 | File contains no HTML markup | none | A complete HTML tag or a closed HTML comment in the prose, a comment that starts a line, or a block opener such as `<div` left without `>` before a blank line and more content. Code spans, fenced code, indented code, escaped angle brackets and autolinks are not read |
 
 The exact edge of each warning is in [docs/parsing.md](https://github.com/turva-dev/llms-txt-validator/blob/main/docs/parsing.md).
 
-Since 0.9.0 the checks follow llms.txt v2.1. A relative link in a file list passes. An optional `Base URL: https://example.com/` line in the top section, before the first H2, names the address that relative links resolve against. Without it they resolve against the address that the file was fetched from, and the links check says that they break when the file is read from disk or a mirror. A section may open with a summary paragraph before its file list, and a section named `Optional` is read like any other.
+Since 0.9.0 the checks follow llms.txt v2.1. A relative link in a file list passes. An optional `Base URL: https://example.com/` line in the top section, after the blockquote summary and before the first H2, names the address that relative links resolve against. A `Base URL:` line placed before the summary makes the summary check warn. Without a `Base URL:` line they resolve against the address that the file was fetched from, and the links check says that they break when the file is read from disk or a mirror. A section may open with a summary paragraph before its file list, and a section named `Optional` is read like any other.
 
-Some failures stop the file checks early: an HTML response fails the plain-text check and is not parsed as Markdown. The response bytes are always decoded as UTF-8, and the `charset` parameter is not used.
+Some failures stop the file checks early: an HTML response fails the plain-text check and is not parsed as Markdown. The home page is still read for the two discovery checks. The response bytes are always decoded as UTF-8, and the `charset` parameter is not used.
 
 ### How links, headings and list items are read
 
-The validator reads links, headings, list items and raw HTML blocks the way CommonMark 0.31.2 does. Links inside code, images and raw HTML blocks do not count, and a heading inside a block quote, a list item or an HTML block is not a section. [docs/parsing.md](https://github.com/turva-dev/llms-txt-validator/blob/main/docs/parsing.md) lists every form the checks handle, with examples, and the cases where the validator differs from CommonMark.
+The validator reads links, headings, list items and raw HTML blocks the way CommonMark 0.31.2 does, for the forms that [docs/parsing.md](https://github.com/turva-dev/llms-txt-validator/blob/main/docs/parsing.md) lists with examples. A link does not count inside inline code, fenced code, an image or a raw HTML block. A link in a four-space indented code block does count, which differs from CommonMark. A heading inside a block quote, a list item or an HTML block is not a section. The same page names the main cases where the validator reads a form differently from CommonMark, and that list is not complete.
 
 ### Home-page discovery
 
@@ -122,7 +122,7 @@ These checks are labeled `v2` in the output. They look for link relations in the
 | 9 | Home page points to its llms.txt | `rel="describedby"` has a target that is not empty, not made only of white space or invisible characters and not a bare fragment such as `#top` | `info` |
 | 10 | Home page points to a Markdown version | `rel="alternate"` has media type `text/markdown` and a target that is not empty, not made only of white space or invisible characters and not a bare fragment such as `#top` | `info` |
 
-The validator detects these declarations without fetching their targets. It reads the first 65,536 UTF-16 code units of the head, with comments and the contents of script, style, title, noscript, noframes and template elements set aside, and the home page up to the read limit. When a relation is missing, the `info` text names the limit that was reached, the head limit first when both limits were reached. A `Link` header value with an `anchor` parameter counts only when the anchor is empty or resolves to the home page. [docs/parsing.md](https://github.com/turva-dev/llms-txt-validator/blob/main/docs/parsing.md#home-page-discovery-limits) gives the exact wording of each case.
+The validator detects these declarations without fetching their targets. It reads the first 65,536 UTF-16 code units of the head, with comments and the contents of script, style, title, noscript, noframes and template elements set aside, and the home page up to the read limit. When a relation is missing, the `info` text names the limit that was reached, or only the head limit when both were reached. A `Link` header value with an `anchor` parameter counts only when the anchor is empty or resolves to the home page. [docs/parsing.md](https://github.com/turva-dev/llms-txt-validator/blob/main/docs/parsing.md#home-page-discovery-limits) gives the exact wording of each case.
 
 The validator does not follow the links inside `llms.txt`, crawl the site or test whether an AI agent can complete a task there.
 
@@ -165,7 +165,7 @@ The package also exports the helpers behind `validateHost`, such as `fetchLlmsTx
 
 `validateHost` pins its two reads to `/llms.txt` and `/`, so it ignores `path` and `accept`. It reads the home page with `accept: text/html, */*;q=0.1`.
 
-A call rejects before any request is sent when an option that the called function reads is outside these values. `undefined` and `null` mean the default for `timeoutMs`, `cap`, `userAgent`, `accept` and `path`. `userAgent` and `accept` reject with a `TypeError` when the value is not a string, such as a number or an object. `timeoutMs` and `cap` reject with a `RangeError` for `NaN`, `Infinity`, `0`, a negative number, a fraction, a string or a value above the maximum. The maximum of `cap` bounds the memory and time one call may take.
+A call rejects before any request is sent when an option that the called function reads is outside these values. `fetchLlmsTxt` checks the host first, so a refused host comes back as that refusal whatever the options hold. `undefined` and `null` mean the default for `timeoutMs`, `cap`, `userAgent`, `accept` and `path`. `userAgent` and `accept` reject with a `TypeError` when the value is not a string, such as a number or an object. `timeoutMs` and `cap` reject with a `RangeError` for `NaN`, `Infinity`, `0`, a negative number, a fraction, a string or a value above the maximum. The maximum of `cap` bounds the memory and time one call may take.
 
 `path` rejects with a `TypeError` when it does not start with a single `/` or holds a C0 control character or DEL. C1 control characters are accepted. An empty string, `x`, `:8443/x`, `@host/x`, `//host/x`, a backslash right after the slash, an absolute URL and a query or fragment alone are all refused, because they could change the host or the port of the request. A path that starts with a single `/` carries only a path and a query, and the request keeps the host that was checked. A fragment in `path` shows in `finalUrl` but is not sent.
 
@@ -206,12 +206,12 @@ GitHub Actions tests Node.js 22, 24 and 26 on Ubuntu and Node.js 22 on Windows. 
 GitHub Actions publishes every version from 0.1.3 on with npm trusted publishing, and each one carries a provenance attestation. To check one, install it in an empty directory and ask npm to verify the signatures. Replace the version with the one you want to check.
 
 ```sh
-mkdir verify-llms && cd verify-llms && npm init -y && npm install turva-llms-txt-validator@0.10.1 --ignore-scripts && npm audit signatures
+mkdir verify-llms && cd verify-llms && npm init -y && npm install turva-llms-txt-validator@0.10.2 --ignore-scripts && npm audit signatures
 ```
 
-`npm audit signatures` checks the registry signature and the provenance attestation of each installed package that has one. The attestation names the repository, the workflow file `.github/workflows/publish.yml` and the commit that produced the tarball. GitHub Actions built versions up to and including 0.8.4 in `github.com/erekola/llms-txt-validator`, before the repository moved to the turva-dev organization on 2026-11-25, and every later release in `github.com/turva-dev/llms-txt-validator`.
+`npm audit signatures` checks the registry signature and the provenance attestation of each installed package that has one. The attestation names the repository, the workflow file `.github/workflows/publish.yml` and the commit that produced the tarball. The npm version page shows the attestation's commit under Provenance. GitHub Actions built versions up to and including 0.8.4 in `github.com/erekola/llms-txt-validator`, before the repository moved to the turva-dev organization on 2026-11-25, and every later release in `github.com/turva-dev/llms-txt-validator`.
 
-Tag `v0.10.1` must point at that same commit, and `gh api repos/turva-dev/llms-txt-validator/commits/v0.10.1 --jq .sha` prints it. A mismatch is a reason not to use that version. Provenance proves which workflow built a release and from which commit. It does not prove that the code is safe, so reading the source and the dependencies stays your job.
+Tag `v0.10.2` must point at that same commit, and `gh api repos/turva-dev/llms-txt-validator/commits/v0.10.2 --jq .sha` prints it. A mismatch is a reason not to use that version. Provenance proves which workflow built a release and from which commit. It does not prove that the code is safe, so reading the source and the dependencies stays your job.
 
 ## Development
 

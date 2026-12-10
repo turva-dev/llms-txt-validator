@@ -786,7 +786,8 @@ const RAW_HTML_BLOCKS: [RegExp, string[]][] = [
 ];
 const HTML_TYPE6 = new RegExp("^ {0,3}</?(?:" + HTML_BLOCK_NAMES + ")(?:[ \\t]|/?>|$)", "i");
 // A Markdown blank line holds spaces and tabs only. trim() also removes no-break and ideographic spaces and other Unicode
-// white space, and each of those is text in CommonMark (S3, LV-16): every structure decision asks this instead.
+// white space, and each of those is text in CommonMark (S3, LV-16): the structure decisions ask this instead, except the
+// no-HTML check's block-opener scan, where only an empty line ends a type 1 block such as <pre (docs/parsing.md, check 8).
 function isMdBlank(l: string): boolean {
   return /^[ \t]*$/.test(l);
 }
@@ -1864,7 +1865,7 @@ function collectLinks(text: string, defs?: Map<string, string>, lineBlocks?: num
   // and no link. Returns the index after the image, or null for a malformed one (no closing "]", no target, a label without a
   // definition), which the callers treat as an ordinary bracket, the way CommonMark reads it.
   // The text between an image's "[" at k and its "]" at m, as a reference label, or "" when it cannot be one. A
-  // definition label holds no "]" (collectLinkDefinitions reads it with a class that excludes the closing
+  // definition label holds no unescaped "]" (collectLinkDefinitions reads it with a class that excludes the closing
   // bracket), so a text that holds one names no definition and is not worth normalizing. With nested openers, as
   // many "![" and then "]", every level would otherwise normalize everything inside it, which is quadratic. The
   // first "]" after the opener comes from the position list, and the texts that are normalized end at that first
@@ -2584,7 +2585,9 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
       // A link on a line that continues an open list item counts as that item's link (Tek-560):
       // a marker alone on its line, a link on the next line, or a lazy continuation line. A blank
       // line keeps the item open only for a line indented to the item's content column after it. A
-      // heading, a blockquote or a thematic break ends the item. An empty marker takes no lazy
+      // heading, a blockquote or a thematic break ends the item, except a break of hyphens or asterisks with
+      // spaces or tabs between them, such as "- - -", which the marker test below reads as a list item first
+      // (docs/parsing.md). An empty marker takes no lazy
       // continuation (CommonMark): the next line counts only when indented to the content column,
       // and a blank line right after the empty marker closes the item.
       if (isMdBlank(l)) { if (itemEmpty) { if (emptyOuter) itemOpen = false; itemEmpty = false; } itemGap = itemOpen; continue; }

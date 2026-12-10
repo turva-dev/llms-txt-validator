@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { validateHost, stripControls, maskTypedTarget } from "../src/index.js";
 import type { CheckStatus } from "../src/index.js";
 
-// The shape of what a catch block may hold. Node errors carry a message, an errno-style code and,
+// The shape of what a catch block may hold. Node errors carry a message, a code (an errno string such as
+// ECONNREFUSED, or the number 23 that a timeout's DOMException carries) and,
 // for a failed fetch, the real cause one level down.
 type Caught = { message?: string; code?: unknown; cause?: { code?: unknown } };
 
@@ -55,7 +56,8 @@ if (flags.includes("--version") || flags.includes("-V")) {
   process.exit(0);
 }
 const unknown = flags.find((f) => !KNOWN.has(f));
-// Only the name of an unknown option is repeated: the dashes and the letters, digits and dashes after them. A target
+// Only the name of an unknown option is repeated: the dashes and the ASCII letters, digits and dashes after them, at
+// most 40 characters in all, with a note when the rest of the argument is left out. A target
 // typed with a leading dash, as in -u:password@example.com, is read as an option, and up to 0.8.2 its first 40
 // characters, user information included, were repeated in the error (n9, independent rerun 2026-11-22).
 if (unknown) {
@@ -94,7 +96,8 @@ try {
   // parsing free text. code reads a network error's cause first (undici wraps the real
   // errno code, such as EAI_AGAIN or ECONNREFUSED, in err.cause.code) and falls back to
   // err.code for an error that sets it directly; it is omitted, not null, when neither is set.
-  // target goes through maskLocation like every other address the tool prints, so a user name,
+  // target goes through maskTypedTarget, which runs maskLocation like every other address the tool prints
+  // and shows a value that starts with one slash and holds an "@" as /***, so a user name,
   // a password or a query value typed into the command line is never echoed back.
   const code = (err && (err as Caught).cause && (err as Caught).cause!.code) || (err && (err as Caught).code);
   if (json) {
