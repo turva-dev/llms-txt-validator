@@ -1122,10 +1122,18 @@ function createBlockReader(htmlBlocks = false): { feed: (line: string) => number
     let lastQuoteEndP = 0;
 
     // Step 1: match open containers (CommonMark 0.31.2, Appendix A).
+    // The remaining indent is measured once and then kept up to date, because calling peekIndent for every open
+    // container rescanned the whole indent each time, and a line under N nested list items cost about N squared
+    // steps (security audit of the hosted validator, 2026-12-10: 256 KB of input took about 7 s per pass).
+    // A matched list item consumes exactly c.indent columns of a run that holds rest.cols >= c.indent, and columns
+    // are absolute, so the run still ends at rest.nextP with rest.cols - c.indent columns left, a partial tab's
+    // cur.pad included. A matched blockquote moves the cursor past ">" and may take part of a tab, so the indent
+    // is measured again after it; each rescan starts after a different ">", so the line is read at most once more.
     let matched = 0;
     let qi = 0;
+    let rest = peekIndent(cur);
     for (let k = 0; k < containers.length; k++) {
-      const ind = peekIndent(cur);
+      const ind = rest;
       if (ind.blank) {
         // Blank line fails at the first remaining blockquote; non-empty list items before it stay open,
         // while trailing empty list items close (CommonMark 5.2).
@@ -1148,12 +1156,14 @@ function createBlockReader(htmlBlocks = false): { feed: (line: string) => number
           lastQuoteEndP = cur.p;
           qi++;
           matched = k + 1;
+          rest = peekIndent(cur);
         } else {
           break;
         }
       } else {
         if (ind.cols >= c.indent) {
           advanceCols(cur, c.indent);
+          rest = { cols: ind.cols - c.indent, nextP: ind.nextP, blank: ind.blank };
           matched = k + 1;
         } else {
           break;

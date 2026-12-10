@@ -1,5 +1,12 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.3 (2026-12-10)
+The CommonMark block reader took time proportional to the square of the nesting depth. A line under many nested list items made it re-measure the same indent for every open container. A 256 KB file of deeply nested items took seconds. On the old code a reader pass took about 7 s at 64 000 nested items, and the validator can run the reader twice.
+
+The reader now measures the indent once per line and subtracts the columns each list item takes.
+
+No check result, output format or exit code changed from 0.10.2. A differential run of the old and new reader over the package source and the test-file strings, plus 300 000 random nested inputs, covered 602 646 documents counting both modes and found no difference.
+
 ## 0.10.2 (2026-12-10)
 This release corrects the documentation after an outside documentation read. No check result, output format or exit code changed from 0.10.1.
 
