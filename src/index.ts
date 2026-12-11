@@ -864,20 +864,9 @@ function normalizeLinkLabel(s: string): string {
 }
 
 // A destination written without angle brackets ends at an ASCII space or control character, and at nothing else (S3, LV-16):
-// a no-break or an ideographic space is part of it, the way CommonMark reads one. The parentheses of one must balance (S3, WL-12 and LV-09): a backslash-escaped one
-// does not count, an unmatched "(" or ")" leaves no destination.
+// a no-break or an ideographic space is part of it, the way CommonMark reads one.
 function isDestinationEnd(c: string): boolean {
   return c <= " " || c === "\x7f";
-}
-function balancedDestination(s: string): boolean {
-  let depth = 0;
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (c === "\\" && i + 1 < s.length && /[!-\/:-@\[-`{-~]/.test(s[i + 1]!)) i++;
-    else if (c === "(") depth++;
-    else if (c === ")" && --depth < 0) return false;
-  }
-  return depth === 0;
 }
 
 function bufHasSameLineTab(s: string, a: number, b: number): boolean {
@@ -2253,11 +2242,16 @@ function redirectFailDetail(f: FetchRedirect): string {
   return "got a " + f.status + " redirect without a usable Location header";
 }
 
-// What the two discovery rows say when the home page was a redirect that was not followed (S54, 0.9.11). A redirect with no
-// Location header and a same-host chain of more than four redirects are not a move to another host, so they say what happened.
+// What the two discovery rows say when the home page was a redirect that was not followed (S54, 0.9.11; R5, 0.10.5). A redirect
+// with no Location header, a same-host chain of more than four redirects, a Location that does not parse and a target the
+// validator never follows (not https, a port, user information or a non-public host, on this host or another) have a
+// reason of their own, so they say what happened. Only the reason off-host says the page redirects away. Mirrors worker.ts
+// homeRedirectNote().
 function homeRedirectNote(f: FetchRedirect): string {
   if (f.reason === "no-location") return "the home page answered with a redirect that has no Location header, so this was not measured";
   if (f.reason === "too-many") return "the home page redirects more than four times, so this was not measured";
+  if (f.reason === "bad-location") return "the home page redirect has a Location that is not a valid address, so this was not measured";
+  if (f.reason === "unsafe-target") return "the home page redirects to an address the validator does not follow (not https, a port, user information or a non-public host), so this was not measured";
   return "the home page redirects away from this host, so this was not measured";
 }
 
@@ -3868,6 +3862,9 @@ export function summarizeChecks(checks: LlmsCheck[]): ChecksSummary {
 }
 
 export async function validateHost(input: unknown, opts: ValidateHostOptions = {}): Promise<ValidationResult> {
+  // The default above covers undefined only. A null from an untyped caller reached requestLimits(null) inside the try block
+  // below and threw a TypeError there, so both discovery rows said the home page could not be read (0.10.5).
+  opts = opts ?? {};
   const host = normalizeHostInput(input);
   if (!host || !isValidPublicHost(host)) {
     // The input is repeated only when it cannot carry a secret. An entry with an @, a ? or a #

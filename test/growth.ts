@@ -1,7 +1,7 @@
 // Growth check for the tests that say a scan "stays linear". It is not a test file (no .test suffix),
-// so `node --test` does not run it; the tests import it. The hosted validator's test files in the
-// turva-worker repo carry the same function inline, because that repo's test runner would treat a
-// shared file in test/ as a test.
+// so `node --test` does not run it; the tests import it. The hosted validator's tests in the
+// turva-worker repo import the same function from test-support/growth.ts, a folder outside test/,
+// because that repo's test runner would treat a shared file in test/ as a test.
 //
 // Why a ratio and not a limit in milliseconds. A fixed limit fails on a slow CI runner and lets a
 // slow but quadratic scan through. Two inputs of one shape, the second about four times the first,

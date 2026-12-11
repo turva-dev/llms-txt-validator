@@ -1,5 +1,20 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.5 (2026-12-11)
+Two wrong messages and one dead helper. Findings of the outside reads of 2026-12-08, checked against the source.
+
+What changes in a detail text only:
+
+- When the home page answers with a redirect, the two discovery rows named only one reason for every refused target: "the home page redirects away from this host". That is true for a redirect to another host and wrong for the two other refusals. A `Location` that does not parse now says "the home page redirect has a Location that is not a valid address, so this was not measured". A redirect to an `http://` address, to a port, with user information or to a non-public host, on this host or another, now says "the home page redirects to an address the validator does not follow (not https, a port, user information or a non-public host), so this was not measured". A redirect to another host over https keeps the old text. Status `info` and the summary are unchanged. Other redirect reasons and the earlier S54 texts of 0.9.11 are unchanged.
+
+What changes in a result:
+
+- `validateHost(host, null)` now reads the home page as `validateHost(host)` does. A `null` options argument skipped the default, `requestLimits(null)` threw a TypeError inside the block that reads the home page, and the two discovery rows said "the home page could not be read" although it had been read. This only touches callers outside the types, since `null` is not a `ValidateHostOptions`.
+
+No other check result, output format or exit code changed from 0.10.4. The package's test run is 561 tests. Three of them are new, and they failed before the change.
+
+Code only: the unused helper `balancedDestination` is removed. Nothing called it, and the hosted validator no longer has it. A comment in `test/growth.ts` named the hosted tests as carrying the growth check inline, and they import it from `test-support/growth.ts`.
+
 ## 0.10.4 (2026-12-10)
 Two error messages repeated part of a command-line argument that can hold a password. An outside security audit of 0.10.3 found both.
 
