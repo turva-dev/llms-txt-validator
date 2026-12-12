@@ -30,7 +30,7 @@ test("n1: the controls keep their answers", () => {
   // A line of spaces is no first line, so the underline is the first line and is no title.
   const spaces = h1("   \n=====");
   assert.equal(spaces.status, "fail");
-  assert.equal(spaces.detail, "the first non-empty line should be a markdown H1 (# Site name, or one line of text underlined with =)");
+  assert.equal(spaces.detail, "the first non-empty line should be a markdown H1 (# Site name, or paragraph text underlined with =)");
 });
 
 test("n1: nothing else moves for the same text", () => {

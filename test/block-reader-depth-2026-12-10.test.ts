@@ -5,8 +5,8 @@ import { assertLinear } from "./growth.js";
 
 // 0.10.3: the block reader measured the remaining indent of a line again for every open container, so a line under N
 // nested list items cost about N squared steps; 256 KB of nested items took about 7 s per pass in 0.10.2, and a raw
-// HTML line made the validator run the reader twice. The indent is now measured once per line and reduced as each list
-// item takes its columns. The three shapes below are the ones a security audit of the hosted validator measured
+// HTML line made the validator run the reader twice. The indent is now measured once before the container loop, not once per open container, and reduced as each list
+// item takes its columns. A line is still measured a few times (after a ">" and after the loop), but not in proportion to the depth. The three shapes below are the ones a security audit of the hosted validator measured
 // (2026-12-10): spaces under the items, tabs under the items, and a line one column short that closes the deepest item
 // before a thematic break closes the rest. Time is held as a growth ratio and never as a limit in milliseconds, because
 // a fixed limit failed on the slower CI runners and stopped the 0.9.4 release.

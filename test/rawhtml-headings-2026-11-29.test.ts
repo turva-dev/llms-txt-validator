@@ -27,7 +27,7 @@ test("0.8.6: a H1-looking line inside a processing instruction block is no mispl
   assert.equal(s.status, "pass", s.detail);
 });
 
-test("0.8.6: control, the same lines outside a raw HTML block still warn", () => {
+test("0.8.6: control, an H1 outside a raw HTML block still warns and an H3 passes", () => {
   const h1 = sections(wrap("# Inside"));
   assert.equal(h1.status, "warn");
   assert.match(h1.detail, /The heading at line 5 is out of place/);

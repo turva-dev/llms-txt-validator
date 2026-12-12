@@ -1114,9 +1114,12 @@ function createBlockReader(htmlBlocks = false): { feed: (line: string) => number
     let lastQuoteEndP = 0;
 
     // Step 1: match open containers (CommonMark 0.31.2, Appendix A).
-    // The remaining indent is measured once and then kept up to date, because calling peekIndent for every open
-    // container rescanned the whole indent each time, and a line under N nested list items cost about N squared
-    // steps (security audit of the hosted validator, 2026-12-10: 256 KB of input took about 7 s per pass).
+    // The remaining indent is measured once before the container loop and then kept up to date through it, because
+    // calling peekIndent for every open container rescanned the whole indent each time, and a line under N nested list
+    // items cost about N squared steps (security audit of the hosted validator, 2026-12-10: 256 KB of input took about
+    // 7 s per pass). "Once" here means once for the whole container loop, not once per line: the line is measured again
+    // after each matched ">" and once more after the loop, and a few branches below measure it again. The number of
+    // measurements no longer grows with the nesting depth.
     // A matched list item consumes exactly c.indent columns of a run that holds rest.cols >= c.indent, and columns
     // are absolute, so the run still ends at rest.nextP with rest.cols - c.indent columns left, a partial tab's
     // cur.pad included. A matched blockquote moves the cursor past ">" and may take part of a tab, so the indent
@@ -2465,7 +2468,7 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
   } else if (titleBlank) {
     add("h1-title", "fail", "Starts with an H1 title", "the H1 has no text. The format requires the project name there");
   } else {
-    add("h1-title", "fail", "Starts with an H1 title", "the first non-empty line should be a markdown H1 (# Site name, or one line of text underlined with =)");
+    add("h1-title", "fail", "Starts with an H1 title", "the first non-empty line should be a markdown H1 (# Site name, or paragraph text underlined with =)");
   }
   let afterIdx = lines.findIndex((l, i) => i > h1End && !isMdBlank(l));
   // A file whose first line opens a code fence or a raw HTML block has no title, and what stands inside that block is no

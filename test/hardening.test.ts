@@ -522,7 +522,7 @@ test("a raw HTML block opener inside a list item does not hide the column-0 head
   for (const body of interrupting) assert.match(sections(body), /^no H2 sections found/, JSON.stringify(body));
 });
 
-test("a raw HTML block opener under a list item line or a paragraph line masks nothing, so the heading after it is a section", () => {
+test("a raw HTML block opener under a list item line or a lazy continuation line of a block quote masks nothing, so the heading after it is a section", () => {
   const head = "# Site\n\n> Summary line.\n\n";
   const sections = (body: string) => byId(run(head + body), "sections").detail;
   const tail = "\n\n## Docs\n\n- [z](https://e.com/z)\n";

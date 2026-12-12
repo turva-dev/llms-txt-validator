@@ -1,5 +1,24 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.6 (2026-12-12)
+Documentation, test names and one hint string, from an outside read of 2026-12-12 checked against the source. No check result, status, summary or exit code changed from 0.10.5. The package's test run is unchanged in count.
+
+What changes in an output text:
+
+- The `fail` detail of check 3, when the first non-empty line is not an H1, now ends "(# Site name, or paragraph text underlined with =)". It said "one line of text underlined with =", which read as a limit, although a heading underlined over several lines passes. Only this one hint changes. The status, the summary and every other detail are the same, and the hosted validator carries the same wording.
+
+What changes in the documentation:
+
+- docs/parsing.md and the README name the one exception to "a heading inside a list item is not a section": an empty list marker after an indented code block opens no list item, so a `##` line under it is a section. That reading is kept from 0.9.11 and a test already pins it. The README no longer states the general rule without it.
+- The README names www.turva.dev in the first sentence of the hosted-version paragraph, next to turva.dev, as the second sentence already described it.
+
+What changes in test names and comments only:
+
+- The test about a raw HTML block opener now says "a lazy continuation line of a block quote" where it said "a paragraph line". Under a top-level paragraph line an opener of types 1 to 6 does hide the lines after it, as docs/parsing.md says, and the test inputs never used that case.
+- The control test in the raw HTML heading file now says that an H1 outside a block warns and an H3 passes, which is what its two assertions check.
+- The comment in `src/index.ts` for the indent measurement says that "once" means once for the container loop, not once per line. The line is measured again after each matched quote marker, once after the loop and in a few later branches. What the 0.10.3 change removed is the growth with the nesting depth, and the entry of 0.10.3 below is left as written.
+- The comment in `test/growth.ts` says that the four second limit is soft: it is read only after a whole round and once nine rounds are done.
+
 ## 0.10.5 (2026-12-11)
 Two wrong messages and one dead helper. Findings of the outside reads of 2026-12-08, checked against the source.
 

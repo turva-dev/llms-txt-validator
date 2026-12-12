@@ -111,7 +111,7 @@ Some failures stop the file checks early: an HTML response fails the plain-text 
 
 ### How links, headings and list items are read
 
-The validator reads links, headings, list items and raw HTML blocks the way CommonMark 0.31.2 does, for the forms that [docs/parsing.md](https://github.com/turva-dev/llms-txt-validator/blob/main/docs/parsing.md) lists with examples. A link does not count inside inline code, fenced code, an image or a raw HTML block. A link in a four-space indented code block does count, which differs from CommonMark. A heading inside a block quote, a list item or an HTML block is not a section. The same page names the main cases where the validator reads a form differently from CommonMark, and that list is not complete.
+The validator reads links, headings, list items and raw HTML blocks the way CommonMark 0.31.2 does, for the forms that [docs/parsing.md](https://github.com/turva-dev/llms-txt-validator/blob/main/docs/parsing.md) lists with examples. A link does not count inside inline code, fenced code, an image or a raw HTML block. A link in a four-space indented code block does count, which differs from CommonMark. A heading inside a block quote, a list item or an HTML block is not a section, with one exception: an empty list marker after an indented code block opens no list item, so a `##` line under it is a section. The same page names the main cases where the validator reads a form differently from CommonMark, and that list is not complete.
 
 ### Home-page discovery
 
@@ -206,12 +206,12 @@ GitHub Actions tests Node.js 22, 24 and 26 on Ubuntu and Node.js 22 on Windows. 
 GitHub Actions publishes every version from 0.1.3 on with npm trusted publishing, and each one carries a provenance attestation. To check one, install it in an empty directory and ask npm to verify the signatures. Replace the version with the one you want to check.
 
 ```sh
-mkdir verify-llms && cd verify-llms && npm init -y && npm install turva-llms-txt-validator@0.10.5 --ignore-scripts && npm audit signatures
+mkdir verify-llms && cd verify-llms && npm init -y && npm install turva-llms-txt-validator@0.10.6 --ignore-scripts && npm audit signatures
 ```
 
 `npm audit signatures` checks the registry signature and the provenance attestation of each installed package that has one. The attestation names the repository, the workflow file `.github/workflows/publish.yml` and the commit that produced the tarball. The npm version page shows the attestation's commit under Provenance. GitHub Actions built versions up to and including 0.8.4 in `github.com/erekola/llms-txt-validator`, before the repository moved to the turva-dev organization on 2026-11-25, and every later release in `github.com/turva-dev/llms-txt-validator`.
 
-Tag `v0.10.5` must point at that same commit, and `gh api repos/turva-dev/llms-txt-validator/commits/v0.10.5 --jq .sha` prints it. A mismatch is a reason not to use that version. Provenance proves which workflow built a release and from which commit. It does not prove that the code is safe, so reading the source and the dependencies stays your job.
+Tag `v0.10.6` must point at that same commit, and `gh api repos/turva-dev/llms-txt-validator/commits/v0.10.6 --jq .sha` prints it. A mismatch is a reason not to use that version. Provenance proves which workflow built a release and from which commit. It does not prove that the code is safe, so reading the source and the dependencies stays your job.
 
 ## Development
 
@@ -227,7 +227,7 @@ npm test
 
 ## Hosted version and source
 
-The [hosted validator](https://turva.dev/llms-txt-validator) runs the same checks on any public domain in the browser. For any host other than turva.dev it requests the same two documents, `/llms.txt` and the home page. Its source is in the [turva.dev Cloudflare Worker](https://github.com/turva-dev/turva-worker), and it is the canonical implementation: if results diverge, this package is updated to match it. For turva.dev itself it validates the site's own files without a request, and it reports www.turva.dev as https://turva.dev/llms.txt, where this package follows the redirect and reports https://www.turva.dev/llms.txt.
+The [hosted validator](https://turva.dev/llms-txt-validator) runs the same checks on any public domain in the browser. For any host other than turva.dev and www.turva.dev it requests the same two documents, `/llms.txt` and the home page. Its source is in the [turva.dev Cloudflare Worker](https://github.com/turva-dev/turva-worker), and it is the canonical implementation: if results diverge, this package is updated to match it. For turva.dev itself it validates the site's own files without a request, and it reports www.turva.dev as https://turva.dev/llms.txt, where this package follows the redirect and reports https://www.turva.dev/llms.txt.
 
 For a completed validation the hosted version also returns JSON with the same result shape:
 

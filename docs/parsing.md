@@ -40,7 +40,7 @@ The validator reads links the way CommonMark 0.31.2 does, for the forms listed h
 - A tab, line feed or carriage return written as a character reference inside a target, as in `java&#9;script:alert(1)`, is removed before the scheme is read, as a URL parser removes it. That target has the scheme `javascript` and warns as a target that is not an HTTP or HTTPS URL.
 - CR and CRLF line endings are read as LF. A setext heading, paragraph text underlined with `=` or `-`, may run over several lines, as in CommonMark.
 
-A heading is an H2 when `##` is followed by a space or a tab, or when paragraph text is underlined with hyphens. Only a heading outside block quotes and list items is an H1 or an H2 for the checks. A list item above a line of hyphens is not an H2, and neither is a line of hyphens after a blank line. A line inside a raw HTML block is not a heading either.
+A heading is an H2 when `##` is followed by a space or a tab, or when paragraph text is underlined with hyphens. Only a heading outside block quotes and list items is an H1 or an H2 for the checks, with one exception that keeps the 0.9.11 reading: a line with an empty list marker, such as a lone `-`, after an indented code block opens no list item, so a `##` line under it is an H2 and counts as a section. A list item above a line of hyphens is not an H2, and neither is a line of hyphens after a blank line. A line inside a raw HTML block is not a heading either.
 
 A link in a four-space indented code block counts as a link unless a backtick pair encloses it. Such a block does not count as a file list under an H2, inside a list item (five or more spaces after the marker, or six columns after a blank line under `- item`) or outside one.
 
