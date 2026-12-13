@@ -4,7 +4,7 @@ This page holds the exact rules by which turva-llms-txt-validator cleans text qu
 
 ## The input-path value
 
-The `input-path` check, which reports a path given with the domain and then ignored, also carries `value`, that path cut to 120 characters. When the address holds an `@` and its masked form does not show that path, the value is `/***`. That happens when a URL parser put user information into the path, as with the backslash in `https://corp.example\erik:secret@host.example`.
+The `input-path` check, which reports a path other than `/` or `/llms.txt` given with the domain and then ignored, also carries `value`, that path cut to 120 characters. When the address holds an `@` and its masked form does not show that path, the value is `/***`. That happens when a URL parser put user information into the path, as with the backslash in `https://corp.example\erik:secret@host.example`.
 
 ## Characters removed from quoted text
 

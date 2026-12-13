@@ -1119,7 +1119,7 @@ function createBlockReader(htmlBlocks = false): { feed: (line: string) => number
     // items cost about N squared steps (security audit of the hosted validator, 2026-12-10: 256 KB of input took about
     // 7 s per pass). "Once" here means once for the whole container loop, not once per line: the line is measured again
     // after each matched ">" and once more after the loop, and a few branches below measure it again. The number of
-    // measurements no longer grows with the nesting depth.
+    // measurements no longer grows with the depth of nested list items. Each matched ">" of a block quote still adds one.
     // A matched list item consumes exactly c.indent columns of a run that holds rest.cols >= c.indent, and columns
     // are absolute, so the run still ends at rest.nextP with rest.cols - c.indent columns left, a partial tab's
     // cur.pad included. A matched blockquote moves the cursor past ">" and may take part of a tab, so the indent

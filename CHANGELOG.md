@@ -1,5 +1,19 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.7 (2026-12-13)
+Documentation, comments and two tests. No check result, status, summary or exit code changed from 0.10.6. The package's test run has two more tests.
+
+What changes in the documentation:
+
+- docs/parsing.md and the README name two exceptions to "a heading inside a list item is not a section", where they named one: after an indented code block, an empty list marker and a numbered item whose number is not 1 both open no list item, so a `##` line under either is a section. Both readings are kept from 0.9.11 and the code already treated them the same way.
+- The README and docs/output-masking.md say that the `input-path` check is added only for a path other than `/` or `/llms.txt`. They said that a path given with the domain adds it, which is not so for those two paths.
+
+What changes in comments and tests:
+
+- The comment in `src/index.ts` for the indent measurement says that the number of measurements no longer grows with the depth of nested list items, and that each matched `>` of a block quote still adds one.
+- The comment above the shared body of `test/sol-s3b.test.ts` names the growth helper in both places: `test/growth.ts` in the package test and `test-support/growth.ts` in the hosted test.
+- `test/docs-2026-12-13.test.ts` reads the README and docs sentences about `input-path` and the two list exceptions and compares each with what the code does.
+
 ## 0.10.6 (2026-12-12)
 Documentation, test names and one hint string, from an outside read of 2026-12-12 checked against the source. No check result, status, summary or exit code changed from 0.10.5. The package's test run is unchanged in count.
 
