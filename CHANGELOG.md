@@ -1,5 +1,11 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.11 (2026-12-13)
+Documentation and one test file. No check result, status, summary or exit code changed from 0.10.10. The package's test run has two more tests.
+
+- The README and docs/parsing.md now say that a task box under an H2 gets neither list-line warning: `[ ]`, `[x]` or `[X]`, then a space, a tab or the end of the line. Since 0.5.0 the code has skipped such a line, after a list marker and after an en dash, an em dash or a bullet alike, and the two documents named no exception.
+- SECURITY.md said "Nothing is stored." after the sentence on the command and the hosted validator. It now says that neither stores the fetched documents or the result, and that the hosted validator's request log, which holds the address you enter, is described on its page. SECURITY.md is not in the npm package.
+
 ## 0.10.10 (2026-12-13)
 Documentation and one test file. No check result, status, summary or exit code changed from 0.10.9. The package's test run has two more tests.
 
