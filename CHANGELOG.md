@@ -1,5 +1,12 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.10 (2026-12-13)
+Documentation and one test file. No check result, status, summary or exit code changed from 0.10.9. The package's test run has two more tests.
+
+- The README and docs/parsing.md now say that the `##` line under an empty list marker or a numbered item whose number is not 1, after an indented code block, is a section when it is indented up to three columns. At four columns it is not. The sentence said only that a `##` line under either is a section.
+- `test/outside-read-2026-12-13.test.ts` reads that README sentence and runs the package on a `##` line indented three columns and four columns. It also sets `cap: 1000` and pins that the size notice is the fixed text "over 256 KiB, read truncated" whatever `cap` is, as the README limits section says. The notice behaviour itself is unchanged.
+- The verify command in the README names 0.10.10.
+
 ## 0.10.9 (2026-12-13)
 Documentation only. No check result, status, summary or exit code changed from 0.10.8.
 
