@@ -188,7 +188,7 @@ The default validation requests two documents: `https://<host>/llms.txt` and `ht
 
 - Timeout: eight seconds per document, shared across its redirect chain.
 - Read limit: 256 KiB, which is 262,144 bytes, per response by default. A file cut there gets the size note "over 256 KiB, read truncated", whatever `cap` is, because check 7 only reads whether the body was cut. A library caller can change the limit with the `cap` option.
-- Redirects: up to four hops, over HTTPS, to the same host or its `www`/apex equivalent. Off-site redirects, embedded credentials and unsupported ports are rejected. A redirect target is shown with its credentials and fragment removed and its query values masked.
+- Redirects: up to four hops, over HTTPS, to the same host or its `www`/apex equivalent. Off-site redirects, embedded credentials and unsupported ports are refused. A redirect target is shown with its credentials and fragment removed and its query values masked.
 - Host checks: IP literals, bracketed IPv6 addresses, localhost and the internal-use TLDs `localdomain`, `local`, `internal`, `home`, `lan`, `corp`, `test`, `invalid`, `arpa` and `onion` are rejected before a request is sent. One trailing dot on the host, as in `example.com.`, is removed first. Redirect targets are checked the same way.
 
 **DNS resolution is not checked for private addresses.** A syntactically public domain can resolve to a private IP, so if you expose this package through a service that accepts untrusted domains, enforce private-address restrictions at the network layer. Local and CI runs use their own network policy. The hosted validator runs on the Cloudflare edge.
@@ -206,12 +206,12 @@ GitHub Actions tests Node.js 22, 24 and 26 on Ubuntu and Node.js 22 on Windows. 
 GitHub Actions publishes every version from 0.1.3 on with npm trusted publishing, and each one carries a provenance attestation. To check one, install it in an empty directory and ask npm to verify the signatures. Replace the version with the one you want to check.
 
 ```sh
-mkdir verify-llms && cd verify-llms && npm init -y && npm install turva-llms-txt-validator@0.10.8 --ignore-scripts && npm audit signatures
+mkdir verify-llms && cd verify-llms && npm init -y && npm install turva-llms-txt-validator@0.10.9 --ignore-scripts && npm audit signatures
 ```
 
 `npm audit signatures` checks the registry signature and the provenance attestation of each installed package that has one. The attestation names the repository, the workflow file `.github/workflows/publish.yml` and the commit that produced the tarball. The npm version page shows the attestation's commit under Provenance. GitHub Actions built versions up to and including 0.8.4 in `github.com/erekola/llms-txt-validator`, before the repository moved to the turva-dev organization on 2026-11-25, and every later release in `github.com/turva-dev/llms-txt-validator`.
 
-Tag `v0.10.8` must point at that same commit, and `gh api repos/turva-dev/llms-txt-validator/commits/v0.10.8 --jq .sha` prints it. A mismatch is a reason not to use that version. Provenance proves which workflow built a release and from which commit. It does not prove that the code is safe, so reading the source and the dependencies stays your job.
+Tag `v0.10.9` must point at that same commit, and `gh api repos/turva-dev/llms-txt-validator/commits/v0.10.9 --jq .sha` prints it. A mismatch is a reason not to use that version. Provenance proves which workflow built a release and from which commit. It does not prove that the code is safe, so reading the source and the dependencies stays your job.
 
 ## Development
 

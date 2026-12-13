@@ -1,5 +1,11 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.9 (2026-12-13)
+Documentation only. No check result, status, summary or exit code changed from 0.10.8.
+
+- The limits section of the README now says that off-site redirects, embedded credentials and unsupported ports are refused. It said rejected, which could be read as a rejected promise, while a refused redirect is returned with the summary `not valid`.
+- The verify command in the README names 0.10.9.
+
 ## 0.10.8 (2026-12-13)
 Documentation only. No check result, status, summary or exit code changed from 0.10.7.
 
