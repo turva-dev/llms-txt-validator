@@ -1,5 +1,12 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.8 (2026-12-13)
+Documentation only. No check result, status, summary or exit code changed from 0.10.7.
+
+- The JSON section of the README names the four `status` values: `pass`, `warn`, `fail` and `info`.
+- The README says which failures reject and which return a result. `validateHost` rejects on invalid input or when the request fails at the network level or times out. An HTTP error status, too many redirects or a refused redirect is returned with the summary `not valid`. The exit code table and the JSON section name a network or timeout error where they said fetch error.
+- The verify command in the README names 0.10.8.
+
 ## 0.10.7 (2026-12-13)
 Documentation, comments and two tests. No check result, status, summary or exit code changed from 0.10.6. The package's test run has two more tests.
 

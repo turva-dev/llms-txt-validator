@@ -72,7 +72,7 @@ The eight structure checks determine the summary:
 | `valid` | No structure warnings or failures | `0` | `0` |
 | `valid with warnings` | At least one warning, no failures | `0` | `1` |
 | `not valid` | At least one failure | `1` | `1` |
-| Input or fetch error | Validation could not complete | `2` | `2` |
+| Input, network or timeout error | Validation could not complete | `2` | `2` |
 
 The two discovery checks return `pass` or `info` and never change the summary or the exit code, also in strict mode. If the home page cannot be read, they report `info` and the structure result still stands.
 
@@ -82,9 +82,9 @@ The two discovery checks return `pass` or `info` and never change the summary or
 npx --yes turva-llms-txt-validator example.com --json --strict
 ```
 
-A completed validation returns `{ target, summary, checks }`, where `target` is `https://<host>/llms.txt`. Each check contains `{ id, status, label, detail }`. Read `id` and `status` in a script, because the wording of `detail` can change between versions. The `id` values of checks 1 to 8 are `http-status`, `content-type`, `h1-title`, `summary`, `sections`, `links`, `size` and `no-html`, in that order, and those of checks 9 and 10 are `v2-describedby` and `v2-markdown-alternate`, numbered as in the check tables below. A path other than `/` or `/llms.txt` given with the domain adds the check `input-path` first, with `value`, the ignored path cut to 120 characters. An address with no path, or with `/` or `/llms.txt` as its path, adds no `input-path` check.
+A completed validation returns `{ target, summary, checks }`, where `target` is `https://<host>/llms.txt`. Each check contains `{ id, status, label, detail }`. Read `id` and `status` in a script, because the wording of `detail` can change between versions. `status` is one of `pass`, `warn`, `fail` and `info`. The `id` values of checks 1 to 8 are `http-status`, `content-type`, `h1-title`, `summary`, `sections`, `links`, `size` and `no-html`, in that order, and those of checks 9 and 10 are `v2-describedby` and `v2-markdown-alternate`, numbered as in the check tables below. A path other than `/` or `/llms.txt` given with the domain adds the check `input-path` first, with `value`, the ignored path cut to 120 characters. An address with no path, or with `/` or `/llms.txt` as its path, adds no `input-path` check.
 
-An invalid domain or a failed fetch returns `{ "error": "...", "target": "..." }` and exits with code `2`. A network error adds `code` when the error carries one, such as `EAI_AGAIN`. An unknown option, a second domain or a missing domain returns `{ "error": "..." }` with no target and also exits with code `2`. `--help` and `--version` win over argument errors and print plain text, also with `--json`. With `--json` every error goes to stdout and nothing goes to stderr. Without it an error goes to stderr.
+An invalid domain or a request that fails at the network level or times out returns `{ "error": "...", "target": "..." }` and exits with code `2`. A network error adds `code` when the error carries one, such as `EAI_AGAIN`. An unknown option, a second domain or a missing domain returns `{ "error": "..." }` with no target and also exits with code `2`. `--help` and `--version` win over argument errors and print plain text, also with `--json`. With `--json` every error goes to stdout and nothing goes to stderr. Without it an error goes to stderr.
 
 Text quoted from the checked site and the addresses in a result or an error are cleaned before they are shown. Control, bidirectional and invisible characters are removed from the `detail` text and from addresses, and an address loses its user name and password and shows each query value as `***`, or shows only `***` where a URL parser and a person could read it differently. [docs/output-masking.md](https://github.com/turva-dev/llms-txt-validator/blob/main/docs/output-masking.md) lists every rule with examples.
 
@@ -147,7 +147,7 @@ for (const check of problems) {
 
 `validateHost(input, options?)` returns a `Promise<ValidationResult>` with `target`, `summary` and `checks`. `summary` is one of `"valid"`, `"valid with warnings"` and `"not valid"`, typed as `ChecksSummary`. Each `LlmsCheck` has `id`, `status`, `label` and `detail`, and an optional `value`. `status` is a `CheckStatus`, one of `"pass"`, `"warn"`, `"fail"` and `"info"`.
 
-`validateHost` rejects on invalid input or a failed `/llms.txt` fetch. Structural failures are returned in `checks` with the summary `not valid`.
+`validateHost` rejects on invalid input or when the `/llms.txt` request fails at the network level or times out. An HTTP error status such as 404 or 500, too many redirects or a refused redirect is returned in `checks` with the summary `not valid`, and so are structural failures.
 
 The package also exports the helpers behind `validateHost`, such as `fetchLlmsTxt`, `validateLlmsTxt` and `maskLocation`. They are not a stable interface. Treat `validateHost` and the types above as the supported surface.
 
@@ -206,12 +206,12 @@ GitHub Actions tests Node.js 22, 24 and 26 on Ubuntu and Node.js 22 on Windows. 
 GitHub Actions publishes every version from 0.1.3 on with npm trusted publishing, and each one carries a provenance attestation. To check one, install it in an empty directory and ask npm to verify the signatures. Replace the version with the one you want to check.
 
 ```sh
-mkdir verify-llms && cd verify-llms && npm init -y && npm install turva-llms-txt-validator@0.10.7 --ignore-scripts && npm audit signatures
+mkdir verify-llms && cd verify-llms && npm init -y && npm install turva-llms-txt-validator@0.10.8 --ignore-scripts && npm audit signatures
 ```
 
 `npm audit signatures` checks the registry signature and the provenance attestation of each installed package that has one. The attestation names the repository, the workflow file `.github/workflows/publish.yml` and the commit that produced the tarball. The npm version page shows the attestation's commit under Provenance. GitHub Actions built versions up to and including 0.8.4 in `github.com/erekola/llms-txt-validator`, before the repository moved to the turva-dev organization on 2026-11-25, and every later release in `github.com/turva-dev/llms-txt-validator`.
 
-Tag `v0.10.7` must point at that same commit, and `gh api repos/turva-dev/llms-txt-validator/commits/v0.10.7 --jq .sha` prints it. A mismatch is a reason not to use that version. Provenance proves which workflow built a release and from which commit. It does not prove that the code is safe, so reading the source and the dependencies stays your job.
+Tag `v0.10.8` must point at that same commit, and `gh api repos/turva-dev/llms-txt-validator/commits/v0.10.8 --jq .sha` prints it. A mismatch is a reason not to use that version. Provenance proves which workflow built a release and from which commit. It does not prove that the code is safe, so reading the source and the dependencies stays your job.
 
 ## Development
 
