@@ -2699,7 +2699,7 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
     const relativeCount = named.filter((m) => !hasScheme(m.target)).length;
     const hostless = named.length - absolute - relativeCount;
     if (hostless > 0) {
-      add("links", "warn", "Markdown links an agent can follow", named.length + " link" + (named.length === 1 ? "" : "s") + ", " + relativeCount + " relative and " + hostless + " that are not valid http or https URLs. Absolute URLs travel better when the file is read out of context");
+      add("links", "warn", "Markdown links an agent can follow", named.length + " link" + (named.length === 1 ? "" : "s") + ", " + relativeCount + " relative and " + hostless + (hostless === 1 ? " that is not a valid http or https URL" : " that are not valid http or https URLs") + ". Absolute URLs travel better when the file is read out of context");
     } else if (baseValid) {
       add("links", "pass", "Markdown links an agent can follow", named.length + " link" + (named.length === 1 ? "" : "s") + ", " + relativeCount + " relative and " + absolute + " absolute. The relative links resolve against the Base URL line");
     } else {
@@ -2728,7 +2728,7 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
   if (f.truncated) {
     add("size", "warn", "Small enough to be cheap to read", "over 256 KiB, read truncated");
   } else if (f.bytes <= 51200) {
-    add("size", "pass", "Small enough to be cheap to read", f.bytes + " bytes");
+    add("size", "pass", "Small enough to be cheap to read", f.bytes + (f.bytes === 1 ? " byte" : " bytes"));
   } else {
     add("size", "warn", "Small enough to be cheap to read", f.bytes + " bytes. Consider moving detail to llms-full.txt");
   }

@@ -398,7 +398,7 @@ test("an entry with an empty link name is not a usable link", () => {
 test("a scheme without a host is not an absolute link", () => {
   const bad = validateLlmsTxt(good("# T\n\n> s\n\n## L\n\n- [a](https://)\n"));
   assert.equal(byId(bad, "links").status, "warn");
-  assert.match(byId(bad, "links").detail, /not valid http or https URLs/);
+  assert.match(byId(bad, "links").detail, /\b1 that is not a valid http or https URL\./);
   const okay = validateLlmsTxt(good("# T\n\n> s\n\n## L\n\n- [a](https://a.example/x)\n"));
   assert.equal(byId(okay, "links").status, "pass");
 });
@@ -961,7 +961,7 @@ test("a link target is checked after its character references are decoded", () =
   const checks = validateLlmsTxt(good(text));
   const links = byId(checks, "links");
   assert.equal(links.status, "warn");
-  assert.match(links.detail, /not valid http or https URLs/);
+  assert.match(links.detail, /\b1 that is not a valid http or https URL\./);
 });
 
 test("a link target with an ampersand entity still resolves to the intended query", () => {

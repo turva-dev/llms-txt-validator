@@ -44,7 +44,7 @@ test("v2.1: a hostless link with a scheme still warns, with or without a Base UR
   const text = "# Site\n\n> summary\n\n## Docs\n\n" + A + "- [Rel](guide.md): y\n- [Bad](https://): z\n";
   const l = check(text, "links");
   assert.equal(l.status, "warn");
-  assert.equal(l.detail, "3 links, 1 relative and 1 that are not valid http or https URLs. Absolute URLs travel better when the file is read out of context");
+  assert.equal(l.detail, "3 links, 1 relative and 1 that is not a valid http or https URL. Absolute URLs travel better when the file is read out of context");
   const l2 = check(text.replace("## Docs", "Base URL: https://example.com/\n\n## Docs"), "links");
   assert.equal(l2.status, "warn");
 });
@@ -76,4 +76,17 @@ test("v2.1: a section named Optional gets no special treatment", () => {
   const onlyOpt = validateLlmsTxt(read("# Site\n\n> summary\n\n## Optional\n\n" + A));
   assert.equal(onlyOpt.find((c) => c.id === "sections")!.status, "pass");
   assert.equal(onlyOpt.find((c) => c.id === "sections")!.detail, "1 section, 1 carrying a file list");
+});
+
+// 0.10.12 (2026-12-15): the size and links details write the singular for one, as the hosted validator does since
+// site 3.300.0. The hosted tests are in the turva-worker repo (test/antigravity-skillit-uusinta-2026-12-15.test.ts, J1, J2).
+test("0.10.12: the size detail writes 1 byte and 2 bytes", () => {
+  assert.equal(check("#", "size").detail, "1 byte");
+  assert.equal(check("#\n", "size").detail, "2 bytes");
+});
+
+test("0.10.12: the links detail writes 1 link that is not valid and 2 that are not", () => {
+  const head = "# Site\n\n> summary\n\n## Docs\n\n" + A;
+  assert.equal(check(head + "- [b](https://)\n", "links").detail, "2 links, 0 relative and 1 that is not a valid http or https URL. Absolute URLs travel better when the file is read out of context");
+  assert.equal(check(head + "- [b](https://)\n- [c](https://)\n", "links").detail, "3 links, 0 relative and 2 that are not valid http or https URLs. Absolute URLs travel better when the file is read out of context");
 });

@@ -1,5 +1,14 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.12 (2026-12-15)
+Two detail texts changed. No status, summary or exit code differs from 0.10.11, and the package's test run has two more tests.
+
+- The `size` check writes `1 byte` for a one-byte file, where it wrote `1 bytes`.
+- The `links` check writes `1 that is not a valid http or https URL` when one link has a scheme and is not a valid http or https URL, where it wrote `1 that are not valid http or https URLs`. Two or more keep the plural.
+- The hosted validator on turva.dev, which the README names as the canonical implementation, made the same two changes first, in site 3.300.0.
+- The verify command in the README names 0.10.12.
+- The `@types/node` development dependency range in package.json is `^22.20.8`, raised from `^22.20.5` on main after 0.10.11. A development dependency is not installed with the package.
+
 ## 0.10.11 (2026-12-13)
 Documentation and one test file. No check result, status, summary or exit code changed from 0.10.10. The package's test run has two more tests.
 
