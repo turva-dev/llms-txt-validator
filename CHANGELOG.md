@@ -1,5 +1,12 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.13 (2026-12-15)
+One masking gap closed in the followed-redirect path. No check, status, summary or exit code differs from 0.10.12 for any other input, and the package's test run has two more tests.
+
+- A followed redirect whose Location holds an invisible character between its two slashes, such as `/` U+200B `/user:pass@example.com/x` (U+200E or U+034F alike), was masked from the raw text, so the report showed the user information. The Location now goes through the same cleanup as every other address from the checked site before it is masked, so the final address is shown as its scheme, its host and `/***`. A schemeless path with a slash before its first `@` stays a path, as before.
+- The hosted validator on turva.dev, which the README names as the canonical implementation, carries the same change.
+- The verify command in the README names 0.10.13.
+
 ## 0.10.12 (2026-12-15)
 Two detail texts changed. No status, summary or exit code differs from 0.10.11, and the package's test run has two more tests.
 

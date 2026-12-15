@@ -648,7 +648,9 @@ export async function fetchLlmsTxt(host: string, opts: FetchOptions = {}): Promi
       // marked address did not reach it. Bases one segment deep let ".." and "../x" clear the mark while the hidden
       // segments stayed (F1 of the seventh check, 2026-11-22).
       const inheritsBase = (() => { const u0 = new URL(url); let n = 0; const alt = u0.origin + u0.pathname.replace(/[^\/]+/g, () => "zz9q" + n++) + (u0.search ? "?zz9q" : ""); try { return new URL(locUrl, url).href !== new URL(locUrl, alt).href; } catch { return true; } })();
-      hidden = maskLocation(shown, url) !== maskLocation(parsedHref) || maskLocation(next.href, undefined, shown) !== maskLocation(next.href) || (hidden && inheritsBase);
+      // The Location goes through cleanSiteText before it is masked, as every address from the checked site does (sibling of Tek-956 K2, outside audit 2026-12-15 H2).
+      const cleanedShown = cleanSiteText(shown);
+      hidden = maskLocation(cleanedShown, url) !== maskLocation(parsedHref) || maskLocation(next.href, undefined, cleanedShown) !== maskLocation(next.href) || (hidden && inheritsBase);
       if (!redirectedFrom) redirectedFrom = url;
       url = next.href;
       continue;
