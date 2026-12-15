@@ -1,7 +1,9 @@
 # Dependency version updates for turva-llms-txt-validator.
-# This one is published to npm, so a vulnerable dependency reaches installers,
-# not only this repository. It also has GitHub Actions workflows, which pin
-# third-party actions and go stale on their own schedule.
+# This package is published to npm with no runtime dependencies, so an update here
+# does not reach installers: the weekly npm run covers the dev toolchain (typescript,
+# @types/node), which builds the tarball. The repository also has GitHub Actions
+# workflows (CI and the release), which pin third-party actions and go stale on
+# their own schedule.
 # Note: this file covers version updates only. Dependabot security updates and
 # the alerts behind them are a repository setting (Settings > Code security),
 # not something this file can enable.

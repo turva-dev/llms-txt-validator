@@ -106,7 +106,7 @@ test("publish.yml checks fail on broken copies", () => {
     ["contents: write in the build job", (t) => t.replace(/(  build:\n(?:.*\n)*?    permissions:\n      contents: )read/, "$1write"), /job build permissions are \[contents: write\]/],
     ["id-token: read in the publish job", (t) => t.replace(/      id-token: write/, "      id-token: read"), /publish job permissions are \[id-token: read\]/],
     ["build does not need test", (t) => t.replace("  build:\n    needs: test", "  build:\n    needs: []"), /build does not need test/],
-    ["tag instead of SHA", (t) => t.replace(/actions\/setup-node@[0-9a-f]{40} # v7\.1\.0/, "actions/setup-node@v7"), /not pinned by SHA/],
+    ["tag instead of SHA", (t) => t.replace(/actions\/setup-node@[0-9a-f]{40} # v7\.\d+\.\d+/, "actions/setup-node@v7"), /not pinned by SHA/],
     ["publish path without ./", (t) => t.replace('"./release-pack/$TARBALL"', '"release-pack/$TARBALL"'), /does not start with \.\//],
     ["checkout in publish", (t) => t.replace("  publish:\n    needs: build\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    permissions:\n      id-token: write   # required: lets the job mint the OIDC token for npm\n    steps:\n", "  publish:\n    needs: build\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    permissions:\n      id-token: write\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n"), /publish job has a checkout/],
   ];
