@@ -195,6 +195,9 @@ function isHttpSpace(c: number): boolean {
 // When a parser and a reader would disagree about where the user information ends, only the scheme and "//***" are
 // shown, so no host is named either. The decision is made once, from the written text, at the top of the function.
 export function maskLocation(href: string, base?: string, written?: string): string {
+  // A run of gap characters between two slashes is read as the "//" a reader sees, for a direct call as for a call through
+  // shownTarget(), which cleans the address first (n25 of the outside review of 2026-12-16, Tek-1016).
+  href = String(href).replace(SLASH_GAP, "$1");
   // The characters a URL parser drops before it reads anything: tab, CR and LF wherever they stand, and C0 controls
   // and spaces at either end. Until 2026-11-22 only the first three went, so a leading space or control character hid
   // a scheme from the ambiguity test below, and " https:/user:pw@@host" against a base printed the password in the
@@ -391,8 +394,11 @@ function cleanSiteText(s: unknown): string {
 const KNOWN_SCHEMES = new Set(["http", "https", "ftp", "ftps", "sftp", "ws", "wss", "file", "mailto"]);
 // The same characters isUrlEdge() lists, found in a run between two slashes. A reader sees "//" there and reads what follows
 // as an authority, so "/<U+200A>/user:pw@host" is masked as "//user:pw@host" is. This is for addresses only: the text of
-// the report is not touched (U4 of the outside audit of 2026-12-15, Tek-1015).
-const SLASH_GAP = /([\/\\])[\s\p{Cc}\p{Cf}\p{Z}\p{Default_Ignorable_Code_Point}\p{Noncharacter_Code_Point}\uFFFC\u0085\u180e\u200b\u2800\ufffd]+(?=[\/\\])/gu;
+// the report is not touched (U4 of the outside audit of 2026-12-15, Tek-1015). Since 0.10.15 the class also holds the
+// combining marks (Mn), the enclosing marks (Me) and lone surrogates, which sit between two slashes as invisibly as a
+// space (outside review of 2026-12-16, Tek-1016). isUrlEdge() stays as it is: a letter with a mark at the start of an
+// address is no gap.
+const SLASH_GAP = /([\/\\])[\s\p{Mn}\p{Me}\ud800-\udfff\p{Cc}\p{Cf}\p{Z}\p{Default_Ignorable_Code_Point}\p{Noncharacter_Code_Point}\uFFFC\u0085\u180e\u200b\u2800\ufffd]+(?=[\/\\])/gu;
 function cleanAddress(s: unknown): string {
   return cleanSiteText(s).replace(SLASH_GAP, "$1");
 }
@@ -465,7 +471,8 @@ export function normalizeHostInput(raw: unknown): string | null {
 // itself: "ht<TAB>tps://example.com" validates example.com and names no path. Without it the scheme
 // test below did not match and the URL parser read the text as a path (audit round 25, R5-1).
 export function enteredPath(raw: unknown): string {
-  let s = String(raw || "").replace(/[\t\r\n]/g, "").trim();
+  const typed = String(raw || "").replace(/[\t\r\n]/g, "").trim();
+  let s = typed;
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = "https://" + s;
   let u: URL;
   try { u = new URL(s); } catch { return ""; }
@@ -475,7 +482,18 @@ export function enteredPath(raw: unknown): string {
   // https://corp.example\erik:password@host.example, read as host corp.example and path
   // /erik:password@host.example, repeated the password in this value (n7, independent rerun
   // 2026-11-22). The path is shown only when maskLocation shows it for the whole typed address.
-  return s.includes("@") && !maskLocation(s).includes(path) ? "/***" : path;
+  // The address is also read as it was typed, without the https:// added in front of it: "turva.dev:/user:pw@host/x" is
+  // host turva.dev and a path to the parser, and a scheme and an authority to a reader. That one reading is tested by its
+  // shape, not by comparing maskLocation of the typed text with the path: the parser percent-encodes the path, so a
+  // comparison hid every ordinary path with a space or a letter outside ASCII (D3 of the check of 2026-12-16). The shape is a
+  // word, a colon and a slash or a backslash at the start of an address to which the https:// was added, with a second colon
+  // before the last @, which is the user information of a reader. Every other typed address keeps the value of 0.10.14,
+  // among them "turva.dev/user:pw@host/x" (Tek-898), "turva.dev:443/x@y" and "user:pw@turva.dev/x".
+  const readAsTyped = cleanAddress(typed);
+  const lastAt = readAsTyped.lastIndexOf("@");
+  const schemeAndAuthority = typed !== s && lastAt >= 0 && /^[^\/\\?#@:]+:[\/\\]/.test(readAsTyped)
+    && readAsTyped.slice(readAsTyped.indexOf(":") + 1, lastAt).includes(":");
+  return s.includes("@") && (!maskLocation(s).includes(path) || schemeAndAuthority) ? "/***" : path;
 }
 
 // The host a refused typed address is named by in an error. An address with an @, a ? or a # is named by the host the
@@ -522,7 +540,7 @@ function locationAsUtf8(raw: string): string {
 // as after it (V7 of the Antigravity run, 2026-12-02): an invisible character between the slashes of "//user:secret@host"
 // made maskLocation read the text as a path and show the password.
 export function maskTypedTarget(raw: string): string {
-  const cleaned = cleanSiteText(raw);
+  const cleaned = cleanAddress(raw);
   const shown = cleanSiteText(maskLocation(cleaned));
   // The cleaned input is tested as well as the masked text: "/user:secret?q=1@example.com" is masked to
   // "/user:secret?***", which holds no @ any more (V3 of the Antigravity run, 2026-12-05).

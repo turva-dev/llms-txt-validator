@@ -1,5 +1,17 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.15 (2026-12-16)
+Masking gaps closed for combining marks and for addresses typed with the scheme left out. No check, status, summary or exit code differs from 0.10.14 for any accepted input, and the package's test run has ten more tests. Only what a report shows changes.
+
+- A non-spacing combining mark, an enclosing mark or a lone surrogate between two slashes, as in `/` U+0301 `/user:pass@example.com/x`, is now read as a gap like a space or an invisible character, so the user information is masked. A spacing combining mark such as U+0903 is not a gap, and neither is a mark that follows a letter inside the text between two slashes.
+- `maskLocation`, which the package exports, now removes a gap between two slashes from its own input. Up to 0.10.14 only the report did that before it called the function, so a direct call showed what the report hid.
+- The `target` of an error report is cleaned as an address, with the same gap rule, before it is masked.
+- The `value` of the `input-path` check is also read from the address as it was typed, without the `https://` that the validator adds in front of it. When the typed address has no scheme that the validator accepts, starts with a word, a colon and a slash or a backslash, and holds a second colon before its last `@`, the value is `/***`. So `turva.dev:/user:pass@other.example/x` and `https:/user:pass@host.example/x` give `/***`, where 0.10.14 gave the path. An ordinary typed address gives the value it gave in 0.10.14. Among them are `turva.dev/user:pass@other.example/x`, `turva.dev/käyttö/@erik`, `turva.dev/a b/@erik`, `turva.dev:443/x@y` and `user:pass@turva.dev/x`, so a port after the host name or user information in front of it does not change the value. A typed address that holds a gap between two slashes before its `@`, and one such as `my_app://user:pass@host.example/p` whose user information 0.10.14 showed in the value, now give `/***` too.
+- The documentation of output masking names the schemes shown in front of `//***`: http, https, ftp, ftps, sftp, ws, wss, file and mailto when a slash or a backslash follows their colon, or any scheme followed by two slashes. It also names the rule for characters between slashes and says that spacing combining marks stay. A combining mark at the start of the `target` of an error report is not removed, and the documentation now says so.
+- A new test runs every code point from U+0000 to U+10FFFF between two slashes and at the start of an address through the masking functions. It requires that none of the 8216 characters of the gap class that the test itself defines shows the user information between two slashes. For every other code point it only checks that the functions run. At the start of a typed target a combining mark, an enclosing mark or a lone surrogate is still not trimmed, because the value is the operator's own argument.
+- The hosted validator on turva.dev carries the same masking changes from site version 3.305.0.
+- The verify command in the README names 0.10.15.
+
 ## 0.10.14 (2026-12-15)
 Three more masking and display gaps closed. No check, status, summary or exit code differs from 0.10.13 for any accepted input, and the package's test run has eight more tests. Two displays change: the error text of an unknown option, and the scheme an ambiguous redirect target is shown with.
 
