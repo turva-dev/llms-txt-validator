@@ -36,10 +36,11 @@ test("F-39f6b9f8f6: an unknown option that runs straight into an @ is not named"
     assert.equal(JSON.parse(r.stdout).error, "unknown option (the argument is not shown)", arg);
     assert.ok(!(r.stdout + r.stderr).includes(CANARY), arg);
   }
-  // Controls: a name followed by a colon, an equals sign or nothing is named as in 0.10.3.
+  // Controls: a name followed by nothing is named as in 0.10.3. A name followed by a colon or an equals sign is not named
+  // since 0.10.14 (Tek-1015, U6).
   const named: Array<[string, string]> = [
-    ["-u:" + CANARY + "@example.com", 'unknown option "-u" (the rest of the argument is not shown)'],
-    ["--json=" + CANARY, 'unknown option "--json" (the rest of the argument is not shown)'],
+    ["-u:" + CANARY + "@example.com", "unknown option (the argument is not shown)"],
+    ["--json=" + CANARY, "unknown option (the argument is not shown)"],
     ["--jsonx", 'unknown option "--jsonx"'],
   ];
   for (const [arg, message] of named) {

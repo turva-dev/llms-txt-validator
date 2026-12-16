@@ -146,8 +146,9 @@ test("n8: a refused typed address is named by its host only when that host follo
 test("n9: an unknown option is named by its dashes and name only", () => {
   const cli = fileURLToPath(new URL("../bin/cli.js", import.meta.url));
   const cases: Array<[string, string]> = [
-    ["-u:" + CANARY + "@example.com", 'unknown option "-u" (the rest of the argument is not shown)'],
-    ["--json=" + CANARY, 'unknown option "--json" (the rest of the argument is not shown)'],
+    // Since 0.10.14 (Tek-1015, U6) an argument that holds any character other than a letter, a digit or a dash is not named.
+    ["-u:" + CANARY + "@example.com", "unknown option (the argument is not shown)"],
+    ["--json=" + CANARY, "unknown option (the argument is not shown)"],
     ["--jsonx", 'unknown option "--jsonx"'],
   ];
   for (const [arg, message] of cases) {

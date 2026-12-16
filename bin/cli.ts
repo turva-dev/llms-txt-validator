@@ -56,17 +56,18 @@ if (flags.includes("--version") || flags.includes("-V")) {
   process.exit(0);
 }
 const unknown = flags.find((f) => !KNOWN.has(f));
-// Only the name of an unknown option is repeated: the dashes and the ASCII letters, digits and dashes after them, at
-// most 40 characters in all, with a note when the rest of the argument is left out. A target
-// typed with a leading dash, as in -u:password@example.com, is read as an option, and up to 0.8.2 its first 40
-// characters, user information included, were repeated in the error (n9, independent rerun 2026-11-22).
-// A name that runs straight into an @ is the user part of an address, as in -sk-token-123456@example.com, and is not
-// repeated either (0.10.4, F-39f6b9f8f6 of the security audit of 2026-12-10).
+// Only a plain option name is repeated: the dashes and the ASCII letters, digits and dashes after them, at most 40
+// characters in all. A target typed with a leading dash, as in -u:password@example.com, is read as an option, and up to
+// 0.8.2 its first 40 characters, user information included, were repeated in the error (n9, independent rerun
+// 2026-11-22). From 0.10.4 a name that ran straight into an @ was not repeated (F-39f6b9f8f6 of the security audit of
+// 2026-12-10), and since 0.10.14 nothing of an argument with any other character is repeated.
 if (unknown) {
-  const whole = /^-+[A-Za-z0-9-]*/.exec(unknown)![0];
-  if (unknown.charAt(whole.length) === "@") fail("unknown option (the argument is not shown)");
-  const name = whole.slice(0, 40);
-  fail("unknown option " + JSON.stringify(name) + (name === unknown ? "" : " (the rest of the argument is not shown)"));
+  // An argument that holds any character other than a letter, a digit or a dash (an @, a colon, a question mark, a hash, a
+  // slash, an equals sign, an underscore, a dot), or that is longer than 40 characters, is not an option name but a
+  // typed address or a key, and is not repeated at all (U6 of the outside audit of 2026-12-15, Tek-1015). Up to 0.10.13 the
+  // prefix before the first such character was shown, "-sk-CANARY" for "-sk-CANARY:pw@example.com".
+  if (/[^A-Za-z0-9-]/.test(unknown) || unknown.length > 40) fail("unknown option (the argument is not shown)");
+  fail("unknown option " + JSON.stringify(unknown));
 }
 if (targets.length === 0 || targets[0]!.trim() === "") fail("no domain or URL given");
 if (targets.length > 1) fail("one domain or URL at a time, got " + targets.length);

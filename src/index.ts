@@ -248,9 +248,13 @@ export function maskLocation(href: string, base?: string, written?: string): str
     if (ambiguous(w) || shapeOf(w).invalid || (w !== parserOwn && w.includes("@"))) return maskLocation(written, base);
   }
   if (ambiguous(text)) {
-    // The scheme is shown when a slash follows its colon; with no slash the text before the colon may be a user name.
+    // The scheme is shown when it is one of the well-known schemes and a slash follows its colon, or when two slashes
+    // follow its colon, which is the shape of a scheme and no other. Any other word before a colon and one slash or a
+    // backslash may be a user name ("user_x:/pw@host", "CANARY:\pw@host"), and a word is a valid scheme name by RFC 3986
+    // whatever it is, so no pattern can tell the two apart (outside audit 2026-12-15, U5; Tek-1015).
     const scheme = /^([\w+.-]{1,32}):[\/\\]/.exec(text);
-    return (scheme ? scheme[1] + ":" : "") + "//***";
+    const shownScheme = scheme && (KNOWN_SCHEMES.has(scheme[1]!.toLowerCase()) || text.startsWith(scheme[1] + "://"));
+    return (shownScheme ? scheme[1] + ":" : "") + "//***";
   }
   const shape = shapeOf(text);
   // The reading from the text alone. It is the answer when the URL parser finds no host, and for a text with no
@@ -376,14 +380,26 @@ export function maskLocation(href: string, base?: string, written?: string): str
 // noncharacters and U+FFFC. They are removed from every string that comes from the checked site before it is masked, so
 // an invisible character cannot hide the start of "//user:password@host" from the mask or push a different path out of
 // the cut (V2 of the Antigravity run, 2026-12-05). It is no part of stripInvisible(), which the rest of the report uses.
-const SITE_TEXT_JUNK = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}\p{Noncharacter_Code_Point}\uFFFC]/gu;
+// U+2800, the Braille blank, is in the list too: isUrlEdge() names it, but it is no \p{Cf} and no default-ignorable code
+// point, so it stood between two slashes in a Location or a Link header and hid the user information (U4 of the outside
+// audit of 2026-12-15, Tek-1015). The white space, U+FFFD and the combining marks stay in the text, which is prose too.
+const SITE_TEXT_JUNK = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}\p{Noncharacter_Code_Point}\uFFFC\u2800]/gu;
 function cleanSiteText(s: unknown): string {
   return String(s).replace(SITE_TEXT_JUNK, "");
+}
+// The schemes maskLocation() shows in front of "//***" when the text is ambiguous. Any other word is hidden with the rest.
+const KNOWN_SCHEMES = new Set(["http", "https", "ftp", "ftps", "sftp", "ws", "wss", "file", "mailto"]);
+// The same characters isUrlEdge() lists, found in a run between two slashes. A reader sees "//" there and reads what follows
+// as an authority, so "/<U+200A>/user:pw@host" is masked as "//user:pw@host" is. This is for addresses only: the text of
+// the report is not touched (U4 of the outside audit of 2026-12-15, Tek-1015).
+const SLASH_GAP = /([\/\\])[\s\p{Cc}\p{Cf}\p{Z}\p{Default_Ignorable_Code_Point}\p{Noncharacter_Code_Point}\uFFFC\u0085\u180e\u200b\u2800\ufffd]+(?=[\/\\])/gu;
+function cleanAddress(s: unknown): string {
+  return cleanSiteText(s).replace(SLASH_GAP, "$1");
 }
 // The one place an address from the checked site becomes text of a check's detail: cleaned, then masked, then cut to 120.
 // Every Location, Link header, href and final address goes through it (K2 of the fix plan, 2026-12-06).
 function shownTarget(raw: string, base?: string, written?: string): string {
-  return cut(maskLocation(cleanSiteText(raw), base, written === undefined ? undefined : cleanSiteText(written)), 120);
+  return cut(maskLocation(cleanAddress(raw), base, written === undefined ? undefined : cleanAddress(written)), 120);
 }
 
 // Unicode bidi controls (U+202A to U+202E, U+2066 to U+2069) have no place in a check's
@@ -649,7 +665,7 @@ export async function fetchLlmsTxt(host: string, opts: FetchOptions = {}): Promi
       // segments stayed (F1 of the seventh check, 2026-11-22).
       const inheritsBase = (() => { const u0 = new URL(url); let n = 0; const alt = u0.origin + u0.pathname.replace(/[^\/]+/g, () => "zz9q" + n++) + (u0.search ? "?zz9q" : ""); try { return new URL(locUrl, url).href !== new URL(locUrl, alt).href; } catch { return true; } })();
       // The Location goes through cleanSiteText before it is masked, as every address from the checked site does (sibling of Tek-956 K2, outside audit 2026-12-15 H2).
-      const cleanedShown = cleanSiteText(shown);
+      const cleanedShown = cleanAddress(shown);
       hidden = maskLocation(cleanedShown, url) !== maskLocation(parsedHref) || maskLocation(next.href, undefined, cleanedShown) !== maskLocation(next.href) || (hidden && inheritsBase);
       if (!redirectedFrom) redirectedFrom = url;
       url = next.href;

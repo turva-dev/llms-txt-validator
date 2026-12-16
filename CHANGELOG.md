@@ -1,5 +1,14 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.14 (2026-12-15)
+Three more masking and display gaps closed. No check, status, summary or exit code differs from 0.10.13 for any accepted input, and the package's test run has eight more tests. Two displays change: the error text of an unknown option, and the scheme an ambiguous redirect target is shown with.
+
+- The braille blank U+2800 was listed as an invisible edge character but not removed from an address from the checked site, so `/` U+2800 `/user:pass@example.com/x` in a Location or a Link header showed the user information. U+2800 is now removed with the other invisible characters. In an address, any run of invisible or white-space characters between two slashes is also removed before the mask, including U+200A, U+FFFD, U+00A0 and the rest of the edge characters. The text of the report outside addresses is untouched.
+- An ambiguous redirect target such as `user_x:/pw@host` or `CANARY:\pw@host` showed its first word as if it were a scheme. The scheme is now shown only for http, https, ftp, ftps, sftp, ws, wss, file and mailto, or when two slashes follow it. So `my_app://user:pw?x@host` still shows `my_app://***`, and `https:/user:pw@host` still shows `https://***`. Any other word before a colon and one slash or a backslash shows `//***`.
+- The CLI named the start of an unknown option that held `:`, `_` or `?` before an `@`, such as `-sk-CANARY` for `-sk-CANARY:pw@example.com`. An unknown option that holds any character other than a letter, a digit or a dash, or that is longer than 40 characters, is now reported as `unknown option (the argument is not shown)`. A plain typo such as `--jsn` is still named. An option followed by a colon or an equals sign, such as `--json=x`, is no longer named either.
+- The hosted validator on turva.dev, which the README names as the canonical implementation, carries the same masking changes from site version 3.304.0.
+- The verify command in the README names 0.10.14.
+
 ## 0.10.13 (2026-12-15)
 One masking gap closed in the followed-redirect path. No check, status, summary or exit code differs from 0.10.12 for any other input, and the package's test run has two more tests.
 
