@@ -1,5 +1,14 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.16 (2026-12-20)
+Two more masking gaps closed. No check, status, summary or exit code differs from 0.10.15 for any accepted input, and the package's test run has six more tests. Only what a report shows, and what a direct call to `maskLocation` returns, changes.
+
+- A combining mark, an enclosing mark or a lone surrogate at the start of an address that the checked site supplies, as in a `Location` header, the target of a `Link` header or the `href` of a `link` element, kept `//user:pass@example.com/x` behind it from being read as an address, so the report showed the user information. The start of such an address is now cleaned of these characters, and of the spaces and invisible characters of the edge set before the mask. The address is shown as it is without them. A spacing combining mark such as U+0903 at the start is still part of the path, as it is between two slashes. The start of the `target` of an error report, which is the operator's own argument, is not changed.
+- `maskLocation` with three arguments removed a gap between two slashes from its first argument but not from the written form in its third. The written form is now cleaned the same way, so a direct call hides what a report hides. The call with two arguments is unchanged.
+- A new test file covers both cases for a redirect that is followed, a redirect that is refused, a `Link` header, a `link` element, the typed target and the call with three arguments.
+- The README and docs/parsing.md name two inline readings as known limits, and docs/parsing.md says that both differ from CommonMark. A numeric character reference to a noncharacter, or to a C0 or C1 control character other than a tab, a line feed, a form feed or a carriage return, is read as U+FFFD, so `[x](&#1;javascript:alert(1))` is read as a relative link and does not warn. Code spans are read before raw inline HTML and autolinks, while CommonMark gives the three the same precedence. The parser itself is unchanged.
+- The verify command in the README names 0.10.16.
+
 ## 0.10.15 (2026-12-16)
 Masking gaps closed for combining marks and for addresses typed with the scheme left out. No check, status, summary or exit code differs from 0.10.14 for any accepted input, and the package's test run has ten more tests. Only what a report shows changes.
 

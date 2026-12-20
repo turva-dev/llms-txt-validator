@@ -244,11 +244,17 @@ export function maskLocation(href: string, base?: string, written?: string): str
     return /[\\?#]/.test(t.slice(p + 2, slash >= 0 && slash < lastAt ? slash : lastAt));
   };
   if (written !== undefined) {
-    const w = parserInput(String(written));
+    // A gap between two slashes is removed from the written form as it is from href, so a direct call with three arguments
+    // hides what a call through shownTarget() hides (LTV-2 of the Antigravity run of 2026-12-20). When a gap was removed and
+    // the text holds an @, href is the parsed form of an address that held the gap (the parser percent-encodes it), not the
+    // address the reading sees, and the cleaned written form is masked instead.
+    const writtenText = String(written).replace(SLASH_GAP, "$1");
+    const gapRemoved = writtenText !== String(written);
+    const w = parserInput(writtenText);
     // A written form that lost invisible characters at its ends was resolved by the parser with them, so href is not the
     // address the reading sees, and the written form is masked instead (differential fuzz against 3.260.6).
-    const parserOwn = trimEnds(String(written).replace(/[\t\n\r]/g, ""), isC0OrSpace);
-    if (ambiguous(w) || shapeOf(w).invalid || (w !== parserOwn && w.includes("@"))) return maskLocation(written, base);
+    const parserOwn = trimEnds(writtenText.replace(/[\t\n\r]/g, ""), isC0OrSpace);
+    if (ambiguous(w) || shapeOf(w).invalid || ((w !== parserOwn || gapRemoved) && w.includes("@"))) return maskLocation(writtenText, base);
   }
   if (ambiguous(text)) {
     // The scheme is shown when it is one of the well-known schemes and a slash follows its colon, or when two slashes
@@ -405,7 +411,18 @@ function cleanAddress(s: unknown): string {
 // The one place an address from the checked site becomes text of a check's detail: cleaned, then masked, then cut to 120.
 // Every Location, Link header, href and final address goes through it (K2 of the fix plan, 2026-12-06).
 function shownTarget(raw: string, base?: string, written?: string): string {
+  raw = stripSiteAddressLead(raw);
+  if (written !== undefined) written = stripSiteAddressLead(written);
   return cut(maskLocation(cleanAddress(raw), base, written === undefined ? undefined : cleanAddress(written)), 120);
+}
+// The start of an address from the checked site (a Location, a Link header target, a link element): a run of combining marks,
+// enclosing marks, lone surrogates and the characters of the gap class is removed, because a reader sees none of them and
+// reads "//user:pw@host" behind them as an authority (LTV-1 of the Antigravity run of 2026-12-20). This is for addresses from the
+// checked site only. isUrlEdge() is unchanged, so the first such character of a typed target is still not removed (Tek-1016,
+// point 6). A spacing combining mark such as U+0903 is not in the class and stays, as it does between two slashes.
+const SITE_ADDRESS_LEAD = /^[\s\p{Mn}\p{Me}\ud800-\udfff\p{Cc}\p{Cf}\p{Z}\p{Default_Ignorable_Code_Point}\p{Noncharacter_Code_Point}\uFFFC\u0085\u180e\u200b\u2800\ufffd]+/u;
+function stripSiteAddressLead(s: string): string {
+  return String(s).replace(SITE_ADDRESS_LEAD, "");
 }
 
 // Unicode bidi controls (U+202A to U+202E, U+2066 to U+2069) have no place in a check's
@@ -683,7 +700,7 @@ export async function fetchLlmsTxt(host: string, opts: FetchOptions = {}): Promi
       // segments stayed (F1 of the seventh check, 2026-11-22).
       const inheritsBase = (() => { const u0 = new URL(url); let n = 0; const alt = u0.origin + u0.pathname.replace(/[^\/]+/g, () => "zz9q" + n++) + (u0.search ? "?zz9q" : ""); try { return new URL(locUrl, url).href !== new URL(locUrl, alt).href; } catch { return true; } })();
       // The Location goes through cleanSiteText before it is masked, as every address from the checked site does (sibling of Tek-956 K2, outside audit 2026-12-15 H2).
-      const cleanedShown = cleanAddress(shown);
+      const cleanedShown = cleanAddress(stripSiteAddressLead(shown));
       hidden = maskLocation(cleanedShown, url) !== maskLocation(parsedHref) || maskLocation(next.href, undefined, cleanedShown) !== maskLocation(next.href) || (hidden && inheritsBase);
       if (!redirectedFrom) redirectedFrom = url;
       url = next.href;
