@@ -3905,9 +3905,9 @@ export function validateV2Discovery(found: LinkRelations | null, unreadReason: s
   const readLimit = readCap === 262144 ? "256 KiB" : readCap + " bytes";
   const where = found.headCut ? "in the first 65,536 UTF-16 code units of the head, the part that was read, or in the Link header" : found.readCut ? "in the first " + readLimit + " of the home page, the part that was read, or in the Link header" : "in the head or the Link header";
   add("v2-describedby", found.describedby ? "pass" : "info", "Home page points to its llms.txt (v2)",
-    found.describedby ? 'rel="describedby" to ' + shownTarget(found.describedby) : 'no rel="describedby" ' + where + '; v2 recommends it so an agent finds the file without guessing');
+    found.describedby ? 'rel="describedby" to ' + shownTarget(found.describedby) : 'no rel="describedby" ' + where + '. Version 2 of the format recommends it so an agent finds the file without guessing');
   add("v2-markdown-alternate", found.markdown ? "pass" : "info", "Home page points to a markdown version (v2)",
-    found.markdown ? 'rel="alternate" type="text/markdown" to ' + shownTarget(found.markdown) : 'no rel="alternate" type="text/markdown" ' + where + '; v2 recommends it so an agent finds the markdown form without guessing');
+    found.markdown ? 'rel="alternate" type="text/markdown" to ' + shownTarget(found.markdown) : 'no rel="alternate" type="text/markdown" ' + where + '. Version 2 of the format recommends it so an agent finds the markdown form without guessing');
   return checks;
 }
 

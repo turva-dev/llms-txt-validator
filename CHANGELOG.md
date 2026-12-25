@@ -1,5 +1,13 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.17 (2026-12-25)
+The details of two checks read as two sentences each. No check, status, summary or exit code differs from 0.10.16.
+
+- The checks `v2-describedby` and `v2-markdown-alternate` give an explanation when the home page lacks the link they look for. The explanation joined two sentences with a semicolon and called the format v2. The second sentence now starts with `Version 2 of the format recommends it`.
+- One sentence of SECURITY.md is split the same way.
+- The hosted validator on turva.dev carries the same two texts from site version 3.316.10.
+- The verify command in the README names 0.10.17.
+
 ## 0.10.16 (2026-12-20)
 Two more masking gaps closed. No check, status, summary or exit code differs from 0.10.15 for any accepted input, and the package's test run has six more tests. Only what a report shows, and what a direct call to `maskLocation` returns, changes.
 
