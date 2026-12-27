@@ -1,5 +1,19 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.18 (2026-12-27)
+Nine findings of an outside audit fixed in the fetching, the masking and the Markdown reader. For some files a check gives a different status than 0.10.17 gave, in both directions. The package's test run has ten more tests.
+
+- The `sections` check takes list items from the block reader, not from a line scanner of its own. A section no longer counts as having a file list when its only link is in no list item of its own and follows a `- - -` or `* * *` line, comes after an item has ended or stands under an empty marker inside a paragraph. The same goes for a link on a `2.` line directly under a paragraph line outside any list. The check warns when no section has a file list.
+- A backtick in the destination or title of an inline link or image opens no code span. The `links` and `no-html` checks can now warn where they passed, and pass where they warned.
+- A list marker, quote marker or fence on a line inside a raw HTML block no longer reaches past the block. The `no-html` status can change either way for a file with such a block.
+- The discovery checks `v2-describedby` and `v2-markdown-alternate` read `link` elements from an HTML home page only. A home page served as `text/plain` or another non-HTML type now reads `info` unless its `Link` header has the relation.
+- Only one byte-order mark is removed from a fetched file. A file that starts with two now fails `h1-title`.
+- A refused `Location` with an invisible character between its slashes showed the password in the detail, the `location` field and the CLI output. It is masked now.
+- A typed target with no scheme, a backslash before its first slash and an `@` only after that slash showed the password in the `target` of an error report. It reads `//***` now.
+- docs/parsing.md and docs/output-masking.md list the further forms that are known to be read or masked differently.
+- The hosted validator on turva.dev takes the same changes in its next site release, apart from the typed target, which it does not repeat.
+- The verify command in the README names 0.10.18.
+
 ## 0.10.17 (2026-12-25)
 The details of two checks read as two sentences each. No check, status, summary or exit code differs from 0.10.16.
 
