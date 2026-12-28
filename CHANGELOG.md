@@ -1,5 +1,12 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.20 (2026-12-28)
+Maintenance release. Every check gives the same result as in 0.10.19.
+
+- The validator still reads a home page served without a content type as HTML only when it opens like HTML. It now compares the opening with a list. Before, a single regular expression made the whole check. Code scanning mistook that expression for an HTML filter.
+- The test for a missing content type covers 14 more openings.
+- The verify command in the README names 0.10.20.
+
 ## 0.10.19 (2026-12-28)
 Security release. A purposely built file or header could make the validator run out of memory or take seconds of CPU time. Update if you check sites that you do not control. Ordinary files get the same result as in 0.10.18.
 

@@ -75,6 +75,15 @@ test("X-052621f20e: link elements are read from an HTML response only", async ()
   // With no content-type the body is sniffed, as a browser does it.
   assert.equal(await found({}, "  \n" + html), "pass");
   assert.equal(await found({}, "# Title\n" + html), "info");
+  // The openings of the MIME Sniffing standard count in any case, and only when a space or ">" ends them. As text/html, the
+  // link after each of these openings is read, so a different result without the header comes from the sniffing alone.
+  const link = "<link rel=describedby href=/llms.txt>";
+  const sniffed = ["<!DOCTYPE HTML>", "\t<Html >", "<head>", "<SCRIPT src=x></SCRIPT>", "<style ></style>", "<title></title>", "<!-- x -->", "<!-->"];
+  const notSniffed = ["<html\n>", "<script\tsrc=x></script>", "<!doctype>", "<!doctype htmlx>", "<!doctype xml>", "<!--x -->"];
+  for (const opening of [...sniffed, ...notSniffed]) {
+    assert.equal(await found({ "content-type": "text/html" }, opening + link), "pass", opening);
+    assert.equal(await found({}, opening + link), sniffed.includes(opening) ? "pass" : "info", opening);
+  }
   // The Link header counts whatever the body is.
   assert.equal(await found({ "content-type": "text/plain", link: "</llms.txt>; rel=describedby" }, "x"), "pass");
 });
