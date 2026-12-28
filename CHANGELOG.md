@@ -1,5 +1,16 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.19 (2026-12-28)
+Security release. A purposely built file or header could make the validator run out of memory or take seconds of CPU time. Update if you check sites that you do not control. Ordinary files get the same result as in 0.10.18.
+
+- A 256 KiB file with a long paragraph and many HTML blocks could end the Node.js process with an out-of-memory error, which a caller cannot catch. The validator now keeps less of such a file in memory and does not read the same paragraph again after each block.
+- A link target or a `Base URL:` value whose host is longer than 1,024 characters no longer counts as an absolute URL, so the `links` check can warn where it passed. A DNS name has at most 253 characters.
+- At most 100 anchors in the `Link` header of a home page are compared with the page address. Only values that would be used count toward the 100.
+- In a purposely built file, a link reference definition that goes on after an HTML block can now be read as text. The `no-html` check can then warn where it passed.
+- The test run has five more tests, and the timeout test no longer measures time.
+- The hosted validator on turva.dev has the same changes from site version 3.319.4.
+- The verify command in the README names 0.10.19.
+
 ## 0.10.18 (2026-12-27)
 Nine findings of an outside audit fixed in the fetching, the masking and the Markdown reader. For some files a check gives a different status than 0.10.17 gave, in both directions. The package's test run has ten more tests.
 

@@ -1082,13 +1082,16 @@ type BlockContainer =
   | { kind: "list_item"; indent: number; empty: boolean; afterIndented?: 1 | 2 };
 interface ParaLine { idx: number; content: string; bracketOffset: number; }
 type BlockLeaf =
-  | { kind: "paragraph"; id: number; containerDepth: number; lines: ParaLine[]; lazyType7?: number; markerText?: boolean }
+  | { kind: "paragraph"; id: number; containerDepth: number; lines: ParaLine[]; lazyType7?: number; markerText?: boolean; hasText?: boolean }
   | { kind: "fenced"; char: string; len: number; containerDepth: number }
   | { kind: "indented"; id: number; containerDepth: number }
   | { kind: "html"; ends: string[] | null; contKind: number; htmlId: number; containerDepth: number };
 
 // htmlOf, the HTML block numbers of a reading with htmlBlocks, is given to a reading without them. Such a reading takes
-// the lines of an HTML block as Markdown, and what they leave open ends with the block.
+// the lines of an HTML block as Markdown, and what they leave open ends with the block. Only the block numbers of such a
+// reading are used, so it keeps no headings and reads no definitions when a paragraph closes. After a block that left a
+// container or a fence open, it puts the paragraph from before the block back, and copying or parsing all lines of that
+// paragraph every time took memory and time that grew with the length of the paragraph times the number of blocks.
 function createBlockReader(htmlBlocks = false, htmlOf?: Int32Array): { feed: (line: string) => number; finish: () => ParsedBlocks } {
   const inList: boolean[] = [];
   const blocks: number[] = [];
@@ -1174,7 +1177,7 @@ function createBlockReader(htmlBlocks = false, htmlOf?: Int32Array): { feed: (li
     return pos === 0 ? pl : pl.slice(pos);
   };
   const closeLeaf = (): void => {
-    if (leaf && leaf.kind === "paragraph") extractDefs(leaf);
+    if (leaf && leaf.kind === "paragraph") { if (!htmlOf) extractDefs(leaf); }
     else if (leaf && leaf.kind === "indented") indentedCodeDepth = leaf.containerDepth;
     leaf = null;
   };
@@ -1495,10 +1498,13 @@ function createBlockReader(htmlBlocks = false, htmlOf?: Int32Array): { feed: (li
         leaf.containerDepth === 1 && containers[0]!.kind === "list_item" && containers[0]!.afterIndented === 2 &&
         cur.col + ind.cols <= 3 && matchAt(INLINE_UNDERLINE, line, p) && line[p] === "=";
       if ((leaf && leaf.kind === "paragraph" && allMatched && matchAt(INLINE_UNDERLINE, line, p)) || afterIndSetextH1) {
-        const remaining = extractDefs(leaf!);
-        if (remaining.length > 0) {
+        // hasText: an earlier underline already found text in this paragraph, which a reading given htmlOf put back.
+        const para = leaf as Extract<BlockLeaf, { kind: "paragraph" }>;
+        const remaining = para.hasText ? [] : extractDefs(para);
+        if (para.hasText || remaining.length > 0) {
+          para.hasText = true;
           const level: 1 | 2 = line[p] === "=" ? 1 : 2;
-          headings.push({
+          if (!htmlOf) headings.push({
             level,
             startLine: remaining[0]!.idx,
             endLine: remaining[remaining.length - 1]!.idx,
@@ -2378,8 +2384,19 @@ function h1Title(line: string): string | null {
 // parser reads it with a host. Until 2026-09-27 a pattern accepted anything after the scheme,
 // so https://% and https://example.com:99999/ passed as absolute URLs although no client can
 // open them (Tek-496).
+//
+// A host longer than MAX_HOST_CHARS is not given to the parser: the time it takes to convert a non-ASCII host grows with
+// the square of the length, and a DNS name has at most 253 characters. The parser drops tabs and line breaks, so they are
+// dropped before the host is measured.
+const MAX_HOST_CHARS = 1024;
 function isAbsoluteHttpUrl(t: string): boolean {
   if (!/^https?:\/\//i.test(t)) return false;
+  const s = t.replace(/[\t\n\r]/g, "");
+  let from = s.indexOf(":") + 1;
+  while (s[from] === "/" || s[from] === "\\") from++;
+  let to = from;
+  while (to < s.length && s[to] !== "/" && s[to] !== "\\" && s[to] !== "?" && s[to] !== "#") to++;
+  if (to - Math.max(from, s.lastIndexOf("@", to) + 1) > MAX_HOST_CHARS) return false;
   let u: URL;
   try { u = new URL(t); } catch { return false; }
   return (u.protocol === "http:" || u.protocol === "https:") && u.hostname !== "";
@@ -3855,6 +3872,7 @@ function nextLinkValue(s: string, from: number): number {
 // resource, so it says nothing about the home page (LV-30, round S3, Tek-546, Erik's decision). An
 // absent or empty anchor leaves the value in use, and so does one that resolves to exactly the home
 // page address. Without a home address to compare with, an anchored value is not used.
+const MAX_ANCHORED_LINKS = 100;
 function describesOtherResource(anchor: string | undefined, homeUrls: readonly string[]): boolean {
   if (anchor === undefined || anchor === "") return false;
   if (homeUrls.length === 0) return true;
@@ -3916,8 +3934,10 @@ export function findLinkRelations(html: string, linkHeader: string, readCut: boo
     if (!found.describedby && href && !pointsNowhere(href) && rel.includes("describedby")) found.describedby = href;
     if (!found.markdown && href && !pointsNowhere(href) && rel.includes("alternate") && isMarkdown) found.markdown = href;
   }
+  // Every anchor is resolved against the home page address, and the site chooses the length of both that address and the
+  // header. So an anchor is resolved only for a value that would be used, and only for the first MAX_ANCHORED_LINKS of those.
+  let anchored = 0;
   for (const link of parseLinkHeader(linkHeader)) {
-    if (describesOtherResource(link.params.anchor, homeUrls)) continue;
     // The header value is a ByteString, one code unit per byte, so a target that begins with an invisible character written
     // as UTF-8 bytes would pass the invisible-character trim of maskLocation and pointsNowhere undecoded (K3a of the
     // Antigravity run, 2026-12-02). It is read as UTF-8 text first, as a Location value is. Mirrors worker.ts.
@@ -3925,8 +3945,14 @@ export function findLinkRelations(html: string, linkHeader: string, readCut: boo
     const rel = trimChars(asciiLower(link.params.rel || ""), HTTP_WHITESPACE).split(/[\t\n\r ]+/);
     const type = trimChars(asciiLower(link.params.type || ""), HTTP_WHITESPACE);
     const isMarkdownHeader = trimChars(type.split(";")[0]!, HTTP_WHITESPACE) === "text/markdown";
-    if (!found.describedby && href && !pointsNowhere(href) && rel.includes("describedby")) found.describedby = href;
-    if (!found.markdown && href && !pointsNowhere(href) && rel.includes("alternate") && isMarkdownHeader) found.markdown = href;
+    if (!href || pointsNowhere(href)) continue;
+    const describes = !found.describedby && rel.includes("describedby");
+    const markdown = !found.markdown && rel.includes("alternate") && isMarkdownHeader;
+    if (!describes && !markdown) continue;
+    if (link.params.anchor && ++anchored > MAX_ANCHORED_LINKS) continue;
+    if (describesOtherResource(link.params.anchor, homeUrls)) continue;
+    if (describes) found.describedby = href;
+    if (markdown) found.markdown = href;
   }
   // A head longer than the cap was read in part, so a relation missing from that part is
   // reported as missing from the part read, not from the page (Tek-496).

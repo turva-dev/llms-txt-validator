@@ -335,18 +335,31 @@ test("LV-32: a home page that throws or answers 500 leaves the discovery checks 
 // ---- package only ----
 test("LV-32: the timeoutMs option aborts a read that never answers", async () => {
   const realFetch = globalThis.fetch;
+  const made: AbortSignal[] = [];
   globalThis.fetch = (async (_url: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
-    init?.signal?.addEventListener("abort", () => reject(init.signal!.reason));
+    const signal = init?.signal;
+    if (!signal || signal !== made[0]) { reject(new Error("fetch did not get the signal of the timeout")); return; }
+    signal.addEventListener("abort", () => reject(signal.reason));
   })) as typeof fetch;
   // AbortSignal.timeout does not hold the event loop open, and a stubbed fetch has no socket that does.
   // Node.js 22 then ends the test as pending before the timer fires, so a plain timer keeps the loop alive.
   const keepAlive = setInterval(() => {}, 1000);
+  // The test reads the limit that the signal is made with, and no clock: a busy machine can take seconds to run a 30 ms timer.
+  const realTimeout = AbortSignal.timeout;
+  const limits: number[] = [];
+  AbortSignal.timeout = (ms) => {
+    limits.push(ms);
+    const signal = realTimeout.call(AbortSignal, ms);
+    made.push(signal);
+    return signal;
+  };
   try {
-    const started = Date.now();
     await assert.rejects(() => validateHost("example.com", { timeoutMs: 30 }), (e: unknown) => (e as { name?: string }).name === "TimeoutError");
-    assert.ok(Date.now() - started < 3000);
+    assert.equal(limits.length, 1);
+    assert.ok(limits[0]! >= 1 && limits[0]! <= 30, "the signal was made with " + limits[0] + " ms");
   } finally {
     clearInterval(keepAlive);
+    AbortSignal.timeout = realTimeout;
     globalThis.fetch = realFetch;
   }
 });
