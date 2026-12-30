@@ -2787,31 +2787,34 @@ export function validateLlmsTxt(f: LlmsTxtInput): LlmsCheck[] {
     }
   }
   const baseValid = baseValue !== null && isAbs(baseValue);
+  // The scheme test reads a target to its end, so it runs once per distinct target, as isAbs does: many
+  // references to one long definition would otherwise repeat it for each of them.
+  const schemeMemo = new Map<string, boolean>();
+  const hasScheme = (t: string): boolean => {
+    let r = schemeMemo.get(t);
+    // A URL parser removes tab, LF and CR from anywhere in an address and C0 controls and spaces at its ends, so
+    // "java&#10;script:" is the scheme javascript and not a relative path (F6 of the Antigravity run, 2026-12-05).
+    if (r === undefined) { r = /^[a-z][a-z0-9+.-]*:/i.test(trimEnds(t.replace(/[\t\n\r]/g, ""), isC0OrSpace)); schemeMemo.set(t, r); }
+    return r;
+  };
+  // What relative links resolve against, said in every branch below that has one. Until 2026-12-29 a nameless link or one
+  // with another scheme elsewhere in the file displaced it, although the README and the page promise it (outside read, U/n14).
+  const relativeNote = baseValid
+    ? "The relative links resolve against the Base URL line"
+    : "The relative links resolve against the address the file was fetched from and break when the file is read from disk or a mirror. A Base URL line keeps them working";
   if (links.length === 0) {
     add("links", "warn", "Markdown links an agent can follow", "no markdown links found");
   } else if (unnamed > 0) {
-    add("links", "warn", "Markdown links an agent can follow", links.length + " link" + (links.length === 1 ? "" : "s") + ", " + unnamed + " with an empty link name. An entry needs a name an agent can show");
+    add("links", "warn", "Markdown links an agent can follow", links.length + " link" + (links.length === 1 ? "" : "s") + ", " + unnamed + " with an empty link name. An entry needs a name an agent can show" + (links.some((m) => !hasScheme(m.target)) ? ". " + relativeNote : ""));
   } else if (absolute === named.length) {
     add("links", "pass", "Markdown links an agent can follow", named.length + " link" + (named.length === 1 ? "" : "s") + ", all absolute URLs");
   } else {
-    // The scheme test reads a target to its end, so it runs once per distinct target, as isAbs does: many
-    // references to one long definition would otherwise repeat it for each of them.
-    const schemeMemo = new Map<string, boolean>();
-    const hasScheme = (t: string): boolean => {
-      let r = schemeMemo.get(t);
-      // A URL parser removes tab, LF and CR from anywhere in an address and C0 controls and spaces at its ends, so
-      // "java&#10;script:" is the scheme javascript and not a relative path (F6 of the Antigravity run, 2026-12-05).
-      if (r === undefined) { r = /^[a-z][a-z0-9+.-]*:/i.test(trimEnds(t.replace(/[\t\n\r]/g, ""), isC0OrSpace)); schemeMemo.set(t, r); }
-      return r;
-    };
     const relativeCount = named.filter((m) => !hasScheme(m.target)).length;
     const hostless = named.length - absolute - relativeCount;
     if (hostless > 0) {
-      add("links", "warn", "Markdown links an agent can follow", named.length + " link" + (named.length === 1 ? "" : "s") + ", " + relativeCount + " relative and " + hostless + (hostless === 1 ? " that is not a valid http or https URL" : " that are not valid http or https URLs") + ". Absolute URLs travel better when the file is read out of context");
-    } else if (baseValid) {
-      add("links", "pass", "Markdown links an agent can follow", named.length + " link" + (named.length === 1 ? "" : "s") + ", " + relativeCount + " relative and " + absolute + " absolute. The relative links resolve against the Base URL line");
+      add("links", "warn", "Markdown links an agent can follow", named.length + " link" + (named.length === 1 ? "" : "s") + ", " + relativeCount + " relative and " + hostless + (hostless === 1 ? " that is not a valid http or https URL" : " that are not valid http or https URLs") + ". Absolute URLs travel better when the file is read out of context" + (relativeCount > 0 ? ". " + relativeNote : ""));
     } else {
-      add("links", "pass", "Markdown links an agent can follow", named.length + " link" + (named.length === 1 ? "" : "s") + ", " + relativeCount + " relative and " + absolute + " absolute. The relative links resolve against the address the file was fetched from and break when the file is read from disk or a mirror. A Base URL line keeps them working");
+      add("links", "pass", "Markdown links an agent can follow", named.length + " link" + (named.length === 1 ? "" : "s") + ", " + relativeCount + " relative and " + absolute + " absolute. " + relativeNote);
     }
   }
   if (baseValue !== null && !baseValid) {

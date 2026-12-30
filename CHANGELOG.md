@@ -1,5 +1,12 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.21 (2026-12-30)
+Maintenance release. Every check gives the same status as in 0.10.20.
+
+- The detail of the `links` check says what the relative links of a file resolve against. A link with an empty name, or one that is neither relative nor a valid http or https URL, such as a mailto link, used to hide that note. The detail now carries it in those files too.
+- The README and the documents under `docs/` give the length limits in UTF-16 code units.
+- The verify command in the README names 0.10.21.
+
 ## 0.10.20 (2026-12-28)
 Maintenance release. Every check gives the same result as in 0.10.19.
 
