@@ -66,3 +66,10 @@ test("list-item exceptions: the README and docs/parsing.md say two, and the code
   assert.match(sectionsDetail("    code\n- item\n  ## H2 in item\n"), /no H2 sections found/);
   assert.match(sectionsDetail("    code\n1. Numbered\n   ## ATX H2\n"), /no H2 sections found/);
 });
+
+test("no-html: the parsing page says that a Unicode number makes an attribute name, and a fraction and a Roman numeral do", () => {
+  assert.match(lineWith(PARSING, "An attribute name is any run"), /that holds a Unicode letter, a Unicode number or the character `_`/);
+  const status = (tag: string) => { const text = GOOD + "\nSee " + tag + " here.\n"; return validateLlmsTxt({ status: 200, contentType: "text/plain", text, bytes: Buffer.byteLength(text), truncated: false }).find((c) => c.id === "no-html")?.status; };
+  for (const name of ["7", "\u00bd", "\u2167", "_", "\u00e4"]) assert.equal(status("<span " + name + ">"), "warn", name);
+  for (const name of ["\u203f", "\u0301"]) assert.equal(status("<span " + name + ">"), "pass", "a character that is none of the three");
+});
