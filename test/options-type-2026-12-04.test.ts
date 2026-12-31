@@ -75,8 +75,8 @@ test("the README names the refusal and the null default for userAgent and accept
     assert.ok(found, "the README has no line with: " + needle);
     return found;
   };
-  assert.match(line("| `userAgent` |"), /Any other type is refused with a `TypeError`\./);
-  assert.match(line("| `accept` |"), /Any other type is refused with a `TypeError`\./);
+  assert.match(line("| `userAgent` |"), /Any other type except `undefined` and `null` is refused with a `TypeError`\./);
+  assert.match(line("| `accept` |"), /Any other type except `undefined` and `null` is refused with a `TypeError`\./);
   const rule = line("A call rejects before any request is sent");
   assert.match(rule, /`undefined` and `null` mean the default for `timeoutMs`, `cap`, `userAgent`, `accept` and `path`\./);
   assert.match(rule, /`userAgent` and `accept` reject with a `TypeError` when the value is not a string/);

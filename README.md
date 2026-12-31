@@ -159,8 +159,8 @@ The package also exports the helpers behind `validateHost`, such as `fetchLlmsTx
 | --- | --- | --- |
 | `timeoutMs` | Time budget for one document, shared across its redirect chain. The default is `8000`. | An integer from 1 to 2,147,483,647. |
 | `cap` | Read limit in bytes per response. The default is `262144`, which is 256 KiB. | An integer from 1 to 2,097,152. |
-| `userAgent` | Value of the `user-agent` request header. The default is `turva-llms-txt-validator/<version> (+https://turva.dev/llms-txt-validator)`. | A string that the platform accepts as a header value. Any other type is refused with a `TypeError`. |
-| `accept` | Value of the `accept` request header, read by `fetchLlmsTxt`. The default is `text/plain, text/markdown;q=0.9, */*;q=0.1`. | A string that the platform accepts as a header value. Any other type is refused with a `TypeError`. |
+| `userAgent` | Value of the `user-agent` request header. The default is `turva-llms-txt-validator/<version> (+https://turva.dev/llms-txt-validator)`. | A string that the platform accepts as a header value. Any other type except `undefined` and `null` is refused with a `TypeError`. |
+| `accept` | Value of the `accept` request header, read by `fetchLlmsTxt`. The default is `text/plain, text/markdown;q=0.9, */*;q=0.1`. | A string that the platform accepts as a header value. Any other type except `undefined` and `null` is refused with a `TypeError`. |
 | `path` | Path and query of the request, read by `fetchLlmsTxt`. The default is `/llms.txt`. | A string that starts with a single `/`. |
 
 `validateHost` pins its two reads to `/llms.txt` and `/`, so it ignores `path` and `accept`. It reads the home page with `accept: text/html, */*;q=0.1`.
