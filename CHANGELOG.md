@@ -1,5 +1,15 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.22 (2026-12-31)
+Memory fix. A site could make the validator use far more memory than its file needs. Update if you check sites that you do not control. Every check gives the same result as in 0.10.21.
+
+- The validator now copies a response into one growing buffer while it arrives. Before, it kept every piece of the response as a separate object until the end. For a 256 KiB file that a server sent one byte at a time, that was about 55 MB of memory at the end of the read. It is now less than 1 MB.
+- The read limit and the text that is read are the same as before.
+- Five new tests cover responses cut into pieces, empty responses and the memory that the reader holds.
+- The hosted validator on turva.dev has had the same change since site version 3.319.2.
+- The README now says that `userAgent` and `accept` take `undefined` and `null`. The file docs/parsing.md names more numeric character references that are read as U+FFFD, and says that any Unicode number, not only a digit, is enough for an attribute name. All of this describes what 0.10.21 already did.
+- The verify command in the README names 0.10.22.
+
 ## 0.10.21 (2026-12-30)
 Maintenance release. Every check gives the same status as in 0.10.20.
 

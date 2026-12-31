@@ -722,7 +722,7 @@ export async function fetchLlmsTxt(host: string, opts: FetchOptions = {}): Promi
       continue;
     }
     let bytes = 0, truncated = false;
-    const chunks: Uint8Array[] = [];
+    let held = new Uint8Array(0);
     if (res.body) {
       const reader = res.body.getReader();
       for (;;) {
@@ -731,18 +731,16 @@ export async function fetchLlmsTxt(host: string, opts: FetchOptions = {}): Promi
         bytes += value.length;
         if (bytes > cap) {
           truncated = true;
-          chunks.push(value.slice(0, value.length - (bytes - cap)));
+          held = appendChunk(held, bytes - value.length, value.subarray(0, value.length - (bytes - cap)), cap);
           bytes = cap;
           // A cancel that throws must not turn a read that already hit the cap into a network error (K45 of the Antigravity review).
           try { await reader.cancel(); } catch { /* the cap is the answer */ }
           break;
         }
-        chunks.push(value);
+        held = appendChunk(held, bytes - value.length, value, cap);
       }
     }
-    const buf = new Uint8Array(bytes);
-    let o = 0;
-    for (const c of chunks) { buf.set(c, o); o += c.length; }
+    const buf = held.subarray(0, bytes);
     return {
       status: res.status,
       contentType: res.headers.get("content-type") || "",
@@ -756,6 +754,20 @@ export async function fetchLlmsTxt(host: string, opts: FetchOptions = {}): Promi
       ...(hidden ? { shownFinalUrl: "https://" + new URL(url).host + "/***" } : {})
     };
   }
+}
+
+// A body is copied into one buffer that doubles up to the cap. An array of the chunks held one object per piece, so a body sent
+// in one-byte pieces took hundreds of times its own size. The caller has checked that used + chunk.length is within the cap.
+// Mirrored from the hosted validator at turva.dev in 0.10.22.
+function appendChunk(buf: Uint8Array<ArrayBuffer>, used: number, chunk: Uint8Array, cap: number): Uint8Array<ArrayBuffer> {
+  if (!chunk.length) return buf;
+  if (used + chunk.length > buf.length) {
+    const grown = new Uint8Array(Math.min(cap, Math.max(buf.length * 2, used + chunk.length)));
+    grown.set(buf.subarray(0, used));
+    buf = grown;
+  }
+  buf.set(chunk, used);
+  return buf;
 }
 
 // A backslash escapes the character after it when an odd number of backslashes precede it.
@@ -2452,7 +2464,7 @@ function baseUrlValue(line: string): string | null {
 //   and "=" (matching 0.9.11 and commonmark.js 0.31.2 where micromark 4.0.3 disagrees on Class 6
 //   NBSP/form-feed/vertical-tab whitespace), while unquoted values accept non-ASCII whitespace
 //   (such as "<span id=\u00a0>" where both references agree) and reject bare ASCII whitespace.
-//   Deliberate attribute-name (Unicode letter/digit/"_") and "/" separator rules (F5, 2026-12-05)
+//   Deliberate attribute-name (Unicode letter/number/"_") and "/" separator rules (F5, 2026-12-05)
 //   stay unchanged. Failed attribute boundaries are memoized in one Uint8Array.
 const HTML_TAG_OPEN_AT = /<[a-zA-Z][a-zA-Z0-9-]*/uy;
 const HTML_TAG_END = /\s*\/?>/uy;
