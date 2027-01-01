@@ -10,7 +10,8 @@ import { validateLlmsTxt } from "../src/index.js";
 
 // The compiled test runs from dist/test/, so the repo root is two levels up.
 const ROOT = new URL("../../", import.meta.url);
-const README = readFileSync(new URL("README.md", ROOT), "utf8");
+// The README holds the short version and docs/reference.md the full text (2027-01-01), so the two are read together.
+const README = readFileSync(new URL("README.md", ROOT), "utf8") + "\n" + readFileSync(new URL("docs/reference.md", ROOT), "utf8");
 const PARSING = readFileSync(new URL("docs/parsing.md", ROOT), "utf8");
 const lineWith = (doc: string, needle: string): string => {
   const hit = doc.split("\n").filter((l) => l.includes(needle));

@@ -9,7 +9,8 @@ import { fetchLlmsTxt, validateHost, VERSION } from "../src/index.js";
 // requests, so "0 requests" is measured and not assumed.
 
 const ROOT = new URL("../../", import.meta.url);
-const README = readFileSync(new URL("README.md", ROOT), "utf8");
+// The README holds the short version and docs/reference.md the full text (2027-01-01), so the two are read together.
+const README = readFileSync(new URL("README.md", ROOT), "utf8") + "\n" + readFileSync(new URL("docs/reference.md", ROOT), "utf8");
 const PAGE = "# Title\n\n> Summary.\n\n## Docs\n\n- [A](https://example.com/a): one\n";
 const UA = "turva-llms-txt-validator/" + VERSION + " (+https://turva.dev/llms-txt-validator)";
 

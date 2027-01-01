@@ -125,7 +125,7 @@ test("CLI: an unknown option, a second target and a missing target stop with exi
   assert.equal(short.status, 0);
   assert.equal(short.stdout, help.stdout);
   assert.match(help.stdout, /--help, -h/);
-  assert.match(readFileSync(fileURLToPath(new URL("../../README.md", import.meta.url)), "utf8"), /\| `--help`, `-h` \|/);
+  assert.match(readFileSync(fileURLToPath(new URL("../../docs/reference.md", import.meta.url)), "utf8"), /\| `--help`, `-h` \|/);
 });
 
 test("CLI: --version and -V print the installed version and exit 0 (V-04)", () => {

@@ -8,7 +8,8 @@ import { readFileSync } from "node:fs";
 // The test also demands at least one mention of each form, so it cannot pass on an empty match.
 
 const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
-const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8");
+// The README holds the short version and docs/reference.md the full text (2027-01-01), so the two are read together.
+const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../../docs/reference.md", import.meta.url), "utf8");
 const forms: [string, RegExp][] = [
   ["Tag `vX.Y.Z`", /Tag `v(\d+\.\d+\.\d+)`/g],
   ["commits/vX.Y.Z", /commits\/v(\d+\.\d+\.\d+)/g],

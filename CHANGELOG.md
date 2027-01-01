@@ -1,5 +1,12 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.23 (2027-01-01)
+Documentation release. Every check works as in 0.10.22.
+
+- The README is much shorter. It covers installing, the options, the exit codes and the checks.
+- The full text moved to docs/reference.md in the repository. That covers the JSON output, the library options, the fetch limits and how to verify a release. The file is not part of the npm package, so the README links to it on GitHub.
+- Links that opened a section of the old README may now open the top of the page.
+
 ## 0.10.22 (2026-12-31)
 Memory fix. A site could make the validator use far more memory than its file needs. Update if you check sites that you do not control. Every check gives the same result as in 0.10.21.
 

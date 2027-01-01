@@ -11,7 +11,8 @@ import type { FetchedLlmsTxt, FetchRedirect } from "../src/index.js";
 // README, so every test reads the README sentence first. No test here measures time: the fake fetch ignores the signal.
 
 const ROOT = new URL("../../", import.meta.url);
-const README = readFileSync(new URL("README.md", ROOT), "utf8");
+// The README holds the short version and docs/reference.md the full text (2027-01-01), so the two are read together.
+const README = readFileSync(new URL("README.md", ROOT), "utf8") + "\n" + readFileSync(new URL("docs/reference.md", ROOT), "utf8");
 const SOURCE = readFileSync(new URL("src/index.ts", ROOT), "utf8");
 const CI = readFileSync(new URL(".github/workflows/ci.yml", ROOT), "utf8");
 const PKG = JSON.parse(readFileSync(new URL("package.json", ROOT), "utf8")) as { files: string[]; engines: { node: string } };

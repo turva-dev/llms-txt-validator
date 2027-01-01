@@ -51,7 +51,7 @@ export type FetchRedirect = {
   status: number;
   location: string;
 };
-// null means the default for timeoutMs, cap, path, userAgent and accept, as undefined does (the README says so, and the
+// null means the default for timeoutMs, cap, path, userAgent and accept, as undefined does (docs/reference.md says so, and the
 // code has always read it so); until 0.8.4 the declaration refused null for the first three and until 0.9.9 for
 // userAgent and accept, so a TypeScript caller could not pass what the text promised.
 export type ValidateHostOptions = {
@@ -2225,8 +2225,8 @@ function inlineHtmlMask(text: string, code: Uint8Array, paragraphEnds: number[])
 // one to six and a named one, each ended by a semicolon, the way CommonMark reads them. The HTML attribute reader
 // (decodeAttributeValue) also decodes a reference without the semicolon and one with too many digits, which a Markdown
 // destination keeps literally, and it stays the reader for the attribute values of HTML elements. A Link header is not HTML:
-// it goes through headerText and its character references stay as sent (S59, 0.9.11). A code point CommonMark replaces
-// becomes U+FFFD, and a name that is not in the table stays as written.
+// it goes through headerText and its character references stay as sent (S59, 0.9.11). A code point that markdown-it 14
+// replaces, a wider set than CommonMark's (docs/parsing.md), becomes U+FFFD, and a name that is not in the table stays as written.
 function decodeReferences(s: string): string {
   if (!s.includes("&")) return s;
   return s.replace(/&(?:#([0-9]{1,7})|#[xX]([0-9a-fA-F]{1,6})|([A-Za-z][A-Za-z0-9]{1,31}));/g, (all: string, dec?: string, hex?: string, name?: string) => {

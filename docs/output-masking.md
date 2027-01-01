@@ -1,6 +1,6 @@
 # Output masking and character cleaning
 
-This page holds the exact rules by which turva-llms-txt-validator cleans text quoted from a checked site and masks addresses in results and error reports. The [README](../README.md) gives the summary.
+This page holds the exact rules by which turva-llms-txt-validator cleans text quoted from a checked site and masks addresses in results and error reports. The [reference](reference.md) gives the summary.
 
 ## The input-path value
 
