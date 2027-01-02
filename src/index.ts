@@ -794,7 +794,8 @@ function isEscaped(s: string, i: number): boolean {
 // costs nothing however far apart they sit. Runs are grouped by length and every group is read
 // with one forward pointer, so the scan stays linear on a document of unmatched runs. Mirrored
 // from the hosted validator at turva.dev in 0.6.0.
-// literal, called with rising positions, is true for a backtick run that lies in a link target and so opens no span.
+// literal, called with rising positions, is true for a backtick run that lies in a link target, in raw inline HTML or in an
+// autolink and so opens no span.
 function codeSpanMask(text: string, lineBlocks: number[] = readBlocks(text.split("\n")), literal?: (at: number, mask: Uint8Array) => boolean): Uint8Array {
   const mask = new Uint8Array(text.length);
   const runs: { at: number; len: number; escaped: boolean; block: number }[] = [];
@@ -2042,10 +2043,20 @@ function collectLinks(text: string, defs?: Map<string, string>, lineBlocks?: num
   // a line that opens an HTML block of types 1 to 6, the ones that can interrupt a paragraph: "a <!--x [a](b)" followed by
   // a "<div>" line holds one link (independent check of 2026-12-04).
   // CommonMark reads the destination and the title of an inline link or image when it reaches the "]", so a backtick in
-  // them opens no code span, while a span that opened earlier still takes the "]" with it. This walks the brackets up to
-  // each backtick run that asks, so it sees the spans found before that run.
+  // them opens no code span, while a span that opened earlier still takes the "]" with it. It reads code spans, autolinks
+  // and raw inline HTML from left to right, whichever starts first, so a bracket or a backtick inside a tag or an autolink
+  // is no bracket and opens no span. This walks the text up to each backtick run that asks, so it sees the spans found
+  // before that run.
+  const paragraphEnds: number[] = [];
+  for (let k = text.indexOf("\n"); k !== -1; k = text.indexOf("\n", k + 1)) {
+    if (blankAt(k)) { paragraphEnds.push(k); continue; }
+    const e = text.indexOf("\n", k + 1);
+    const next = text.slice(k + 1, e === -1 ? text.length : e);
+    if (HTML_TYPE6.test(next) || RAW_HTML_BLOCKS.some(([re]) => re.test(next))) paragraphEnds.push(k);
+  }
   const targetWalk = (): ((at: number, mask: Uint8Array) => boolean) => {
-    let q = 0, skipTo = -1;
+    let q = 0, skipTo = -1, htmlEnd = 0;
+    const rawHtmlEnd = rawHtmlReader(text, paragraphEnds);
     // One entry per open "[", true for an image. A link "[" below dead holds a link already and can make none.
     let open: boolean[] = [], dead = 0;
     return (at, mask) => {
@@ -2053,6 +2064,10 @@ function collectLinks(text: string, defs?: Map<string, string>, lineBlocks?: num
         if (mask[q] || (defCharMask && defCharMask[q])) continue;
         const c = text[q];
         if (c === "\\") { if (text[q + 1] !== "\n") q++; }
+        else if (c === "<") {
+          const end = rawHtmlEnd(q);
+          if (end !== -1) { htmlEnd = end; q = end - 1; }
+        }
         else if (c === "[") open.push(text[q - 1] === "!" && !isEscaped(text, q - 1));
         else if (c === "]" && open.length > 0) {
           const image = open.pop()!;
@@ -2069,17 +2084,10 @@ function collectLinks(text: string, defs?: Map<string, string>, lineBlocks?: num
         }
         else if (c === "\n" && blankAt(q)) { open = []; dead = 0; }
       }
-      return at <= skipTo;
+      return at <= skipTo || at < htmlEnd;
     };
   };
-  const code = codeSpanMask(text, blocksForCode, text.includes("](") ? targetWalk() : undefined);
-  const paragraphEnds: number[] = [];
-  for (let k = text.indexOf("\n"); k !== -1; k = text.indexOf("\n", k + 1)) {
-    if (blankAt(k)) { paragraphEnds.push(k); continue; }
-    const e = text.indexOf("\n", k + 1);
-    const next = text.slice(k + 1, e === -1 ? text.length : e);
-    if (HTML_TYPE6.test(next) || RAW_HTML_BLOCKS.some(([re]) => re.test(next))) paragraphEnds.push(k);
-  }
+  const code = codeSpanMask(text, blocksForCode, text.includes("](") || text.includes("<") ? targetWalk() : undefined);
   const inline = inlineHtmlMask(text, code, paragraphEnds);
   // The brackets that closeOf paired and whose "]" has not been reached yet, innermost last. The text of a link may hold
   // balanced brackets ("[rewrite Optional[T] to T](x)") and backslash-escaped ones, so a label ends at the "]" that closeOf
@@ -2169,10 +2177,10 @@ const INLINE_AUTOLINK = /<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\x00-\x20<>]*>/y;
 const INLINE_EMAIL = /<[a-zA-Z0-9.!#$%&'*+\/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*>/y;
 const INLINE_OPEN_TAG = /<[A-Za-z][A-Za-z0-9-]*(?:[ \t\n]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t\n]*=[ \t\n]*(?:[^ \t\n"'=<>`]+|'[^']*'|"[^"]*"))?)*[ \t\n]*\/?>/y;
 const INLINE_CLOSE_TAG = /<\/[A-Za-z][A-Za-z0-9-]*[ \t\n]*>/y;
-function inlineHtmlMask(text: string, code: Uint8Array, paragraphEnds: number[]): Uint8Array {
-  const mask = new Uint8Array(text.length);
-  if (!text.includes("<")) return mask;
-  // The first index of s at or after from, with a cache that serves the forward-moving scan below.
+// Returns a reader of the raw inline HTML or the autolink that starts at the "<" at p: the index after it, or -1 when none
+// starts there. The caller asks with rising positions and rules out a "<" in a code span or after a backslash.
+function rawHtmlReader(text: string, paragraphEnds: number[]): (p: number) => number {
+  // The first index of s at or after from, with a cache that serves the forward-moving callers.
   const found: Record<string, number> = Object.create(null);
   const nextOf = (s: string, from: number): number => {
     const last = found[s];
@@ -2192,8 +2200,7 @@ function inlineHtmlMask(text: string, code: Uint8Array, paragraphEnds: number[])
     const m = re.exec(text);
     return m ? p + m[0].length : -1;
   };
-  for (let p = text.indexOf("<"); p !== -1; p = text.indexOf("<", p + 1)) {
-    if (code[p] || isEscaped(text, p)) continue;
+  return (p) => {
     let end = -1;
     if (text.startsWith("<!--", p)) {
       if (text.startsWith("<!-->", p)) end = p + 5;
@@ -2211,9 +2218,19 @@ function inlineHtmlMask(text: string, code: Uint8Array, paragraphEnds: number[])
       if (end === -1) end = sticky(INLINE_OPEN_TAG, p);
       if (end === -1) end = sticky(INLINE_CLOSE_TAG, p);
     }
-    if (end === -1) continue;
+    if (end === -1) return -1;
     const stop = nextParagraphEnd(p);
-    if (stop !== -1 && stop < end) continue;
+    return stop !== -1 && stop < end ? -1 : end;
+  };
+}
+function inlineHtmlMask(text: string, code: Uint8Array, paragraphEnds: number[]): Uint8Array {
+  const mask = new Uint8Array(text.length);
+  if (!text.includes("<")) return mask;
+  const rawHtmlEnd = rawHtmlReader(text, paragraphEnds);
+  for (let p = text.indexOf("<"); p !== -1; p = text.indexOf("<", p + 1)) {
+    if (code[p] || isEscaped(text, p)) continue;
+    const end = rawHtmlEnd(p);
+    if (end === -1) continue;
     mask.fill(1, p, end);
     p = end - 1;
   }

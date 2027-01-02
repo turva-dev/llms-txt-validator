@@ -33,10 +33,22 @@ const json = args.includes("--json");
 const flags = args.filter((a) => a.startsWith("-") && a !== "-");
 const targets = args.filter((a) => !(a.startsWith("-") && a !== "-"));
 
+// CI runners read a command from their job log even when it starts in the middle of a line: Azure Pipelines acts on
+// "##vso[" and GitHub Actions on "##[". The output quotes text from the checked site and the typed target, so the CLI
+// breaks the two sequences in everything it prints from them. Text output shows a space between the two number signs. JSON
+// output writes the second one as the escape \u0023, so the parsed value is unchanged. The library results are not touched.
+const RUNNER_COMMAND = /(?<=#)#(?=(?:vso)?\[)/g;
+function printable(s: string): string {
+  return s.replace(RUNNER_COMMAND, " #");
+}
+function jsonText(value: unknown): string {
+  return JSON.stringify(value, null, 2).replace(RUNNER_COMMAND, "\\u0023");
+}
+
 function fail(message: string): never {
-  if (json) console.log(JSON.stringify({ error: message }, null, 2));
+  if (json) console.log(jsonText({ error: message }));
   else {
-    console.error("error: " + message);
+    console.error("error: " + printable(message));
     console.error(USAGE[0]);
   }
   process.exit(2);
@@ -76,15 +88,15 @@ const mark: Record<CheckStatus, string> = { pass: "ok  ", warn: "warn", fail: "F
 try {
   const result = await validateHost(targets[0]!);
   if (json) {
-    console.log(JSON.stringify(result, null, 2));
+    console.log(jsonText(result));
   } else {
     // Details reach this point without control characters (validateHost strips them), so a
     // published link cannot write an escape sequence to the terminal. A check's reflected
     // value, when it has one, is printed ahead of the sentence, the same position the old
     // concatenated string put it in, so text output reads the same while the JSON field stays
     // separate (round 3 Tek-542, mirrored from worker.ts decision 19, Tek-526).
-    console.log(result.target);
-    for (const c of result.checks) console.log("  " + mark[c.status] + "  " + c.label + " (" + (c.value !== undefined ? c.value + " " : "") + c.detail + ")");
+    console.log(printable(result.target));
+    for (const c of result.checks) console.log(printable("  " + mark[c.status] + "  " + c.label + " (" + (c.value !== undefined ? c.value + " " : "") + c.detail + ")"));
     console.log("result: " + result.summary);
   }
   if (result.summary === "not valid") process.exit(1);
@@ -108,7 +120,7 @@ try {
   if (json) {
     const report: { error: string; target: string; code?: string } = { error: message, target: maskTypedTarget(targets[0]!) };
     if (code) report.code = stripControls(String(code));
-    console.log(JSON.stringify(report, null, 2));
-  } else console.error("error: " + message);
+    console.log(jsonText(report));
+  } else console.error("error: " + printable(message));
   process.exit(2);
 }

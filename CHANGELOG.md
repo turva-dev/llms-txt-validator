@@ -1,5 +1,12 @@
 # turva-llms-txt-validator changelog
 
+## 0.10.24 (2027-01-02)
+Maintenance release. Ordinary files get the same result as in 0.10.23. Some purposely built files get a different result.
+
+- The link count now reads code spans, autolinks and inline HTML from left to right, whichever starts first, and all three take precedence over link brackets, as in CommonMark. A bracket inside a tag, a comment or an autolink no longer opens a link target, and a backtick inside one no longer opens a code span when the links are counted. The count can go down or up in such a file. The no-HTML check uses the link targets found in the count, so its result can change too.
+- The command line tool breaks `##vso[` and `##[` in what it prints, because CI runners read them as commands. Text output shows `# #` and JSON output writes the second `#` as `\u0023`. The parsed JSON values are the same as before.
+- docs/output-masking.md says that the H1 title and the summary are quoted as written, so an address in them is not masked.
+
 ## 0.10.23 (2027-01-01)
 Documentation release. Every check works as in 0.10.22.
 

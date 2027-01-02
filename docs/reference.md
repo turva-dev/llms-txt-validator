@@ -59,7 +59,7 @@ A completed validation returns `{ target, summary, checks }`, where `target` is 
 
 An invalid domain or a request that fails at the network level or times out returns `{ "error": "...", "target": "..." }` and exits with code `2`. A network error adds `code` when the error carries one, such as `EAI_AGAIN`. An unknown option, a second domain or a missing domain returns `{ "error": "..." }` with no target and also exits with code `2`. `--help` and `--version` win over argument errors and print plain text, also with `--json`. With `--json` every error goes to stdout and nothing goes to stderr. Without it an error goes to stderr.
 
-Text quoted from the checked site and the addresses in a result or an error are cleaned before they are shown. Control, bidirectional and invisible characters are removed from the `detail` text and from addresses, and an address loses its user name and password and shows each query value as `***`, or shows only `***` where a URL parser and a person could read it differently. [docs/output-masking.md](https://github.com/turva-dev/llms-txt-validator/blob/main/docs/output-masking.md) lists every rule with examples.
+Text quoted from the checked site and the addresses in a result or an error are cleaned before they are shown. Control, bidirectional and invisible characters are removed from the `detail` text and from addresses, and an address loses its user name and password and shows each query value as `***`, or shows only `***` where a URL parser and a person could read it differently. The H1 title and the summary are not masked, so an address in them is shown with its user name, password and query values. [docs/output-masking.md](https://github.com/turva-dev/llms-txt-validator/blob/main/docs/output-masking.md) lists every rule with examples.
 
 ## What it checks
 
@@ -84,7 +84,7 @@ Some failures stop the file checks early: an HTML response fails the plain-text 
 
 ### How links, headings and list items are read
 
-The validator reads links, headings, list items and raw HTML blocks the way CommonMark 0.31.2 does, for the forms that [docs/parsing.md](https://github.com/turva-dev/llms-txt-validator/blob/main/docs/parsing.md) lists with examples. A link does not count inside inline code, fenced code, an image or a raw HTML block. A link in a four-space indented code block does count, which differs from CommonMark. A heading inside a block quote, a list item or an HTML block is not a section, with two exceptions: after an indented code block, an empty list marker and a numbered item whose number is not 1 open no list item, so a `##` line indented up to three columns under either is a section. The same page names the main cases where the validator reads a form differently from CommonMark, and that list is not complete. Two of them are known limits that can turn a warning into a pass: a character reference to a noncharacter, or to a control character other than a tab, a line feed, a form feed or a carriage return, is read as U+FFFD, as markdown-it reads it, and a code span is read before a tag or an autolink that starts earlier, so a backtick inside a tag attribute can hide the tag from the no-HTML check.
+The validator reads links, headings, list items and raw HTML blocks the way CommonMark 0.31.2 does, for the forms that [docs/parsing.md](https://github.com/turva-dev/llms-txt-validator/blob/main/docs/parsing.md) lists with examples. A link does not count inside inline code, fenced code, an image or a raw HTML block. A link in a four-space indented code block does count, which differs from CommonMark. A heading inside a block quote, a list item or an HTML block is not a section, with two exceptions: after an indented code block, an empty list marker and a numbered item whose number is not 1 open no list item, so a `##` line indented up to three columns under either is a section. The same page names the main cases where the validator reads a form differently from CommonMark, and that list is not complete. Two of them are known limits that can turn a warning into a pass: a character reference to a noncharacter, or to a control character other than a tab, a line feed, a form feed or a carriage return, is read as U+FFFD, as markdown-it reads it, and the no-HTML check reads a code span before a tag or an autolink that starts earlier, so a backtick inside a tag attribute can hide the tag from that check.
 
 ### Home-page discovery
 
@@ -179,12 +179,12 @@ GitHub Actions tests Node.js 22, 24 and 26 on Ubuntu and Node.js 22 on Windows. 
 GitHub Actions publishes every version from 0.1.3 on with npm trusted publishing, and each one carries a provenance attestation. To check one, install it in an empty directory and ask npm to verify the signatures. Replace the version with the one you want to check.
 
 ```sh
-mkdir verify-llms && cd verify-llms && npm init -y && npm install turva-llms-txt-validator@0.10.23 --ignore-scripts && npm audit signatures
+mkdir verify-llms && cd verify-llms && npm init -y && npm install turva-llms-txt-validator@0.10.24 --ignore-scripts && npm audit signatures
 ```
 
 `npm audit signatures` checks the registry signature and the provenance attestation of each installed package that has one. The attestation names the repository, the workflow file `.github/workflows/publish.yml` and the commit that produced the tarball. The npm version page shows the attestation's commit under Provenance. GitHub Actions built versions up to and including 0.8.4 in `github.com/erekola/llms-txt-validator`, before the repository moved to the turva-dev organization on 2026-11-25, and every later release in `github.com/turva-dev/llms-txt-validator`.
 
-Tag `v0.10.23` must point at that same commit, and `gh api repos/turva-dev/llms-txt-validator/commits/v0.10.23 --jq .sha` prints it. A mismatch is a reason not to use that version. Provenance proves which workflow built a release and from which commit. It does not prove that the code is safe, so reading the source and the dependencies stays your job.
+Tag `v0.10.24` must point at that same commit, and `gh api repos/turva-dev/llms-txt-validator/commits/v0.10.24 --jq .sha` prints it. A mismatch is a reason not to use that version. Provenance proves which workflow built a release and from which commit. It does not prove that the code is safe, so reading the source and the dependencies stays your job.
 
 ## Development
 
@@ -208,4 +208,4 @@ For a completed validation the hosted version also returns JSON with the same re
 curl -H "Accept: application/json" "https://turva.dev/llms-txt-validator?url=example.com"
 ```
 
-In Windows PowerShell, use `curl.exe` if `curl` resolves to `Invoke-WebRequest`. The hosted errors are an `error` field with HTTP status 400 and no `target`, plus a `docs` link when `url` is missing. Its own rate limit also answers as JSON with an `error` field: HTTP 429 with a `Retry-After` header of 60 seconds when a visitor address or a checked site has used up its allowance, and HTTP 503 when the limiter is unavailable. The site-wide rate limiter can answer HTTP 429 as plain text before the validator runs.
+In Windows PowerShell, use `curl.exe` if `curl` resolves to `Invoke-WebRequest`. The hosted errors are an `error` field with HTTP status 400 and no `target`, plus a `docs` link when `url` is missing. Its own rate limit also answers as JSON with an `error` field: HTTP 429 with a `Retry-After` header of 60 seconds when a visitor address or a checked host name (www.example.com and example.com count as one) has used up its allowance, and HTTP 503 when the limiter is unavailable. The site-wide rate limiter can answer HTTP 429 as plain text before the validator runs.
